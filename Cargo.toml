@@ -1,0 +1,25 @@
+[package]
+name = "qrcode"
+version = "0.1.0"
+edition = "2024"
+description = "A spec-complete QR Code (ISO/IEC 18004) encoder and decoder"
+license = "MIT"
+repository = "https://github.com/vtghub/QRCode"
+
+[lib]
+name = "qrcode"
+path = "src/lib.rs"
+
+[features]
+# `image` pulls in PNG/JPEG codec support for rendering to raster images and
+# decoding real photos/screenshots. Callers who only need the zero-dependency
+# matrix/SVG paths (encode) and decode_matrix (decode) can drop it entirely
+# with `--no-default-features`.
+default = ["image-io"]
+image-io = ["dep:image"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
+
+[dev-dependencies]
+fastrand = "2"
