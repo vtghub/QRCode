@@ -102,3 +102,17 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 5. **Phase 4's `draw_alignment_pattern` distance-formula bug** (signed vs. unsigned range) was finally caught here — see Phase 4's entry above. This is the clearest illustration in the whole project of why round-trip self-consistency tests aren't sufficient on their own: it took a consumer that visually re-derives the *correct* spec shape (the image decoder's pattern search) to expose a bug both sides of the encode/decode pipeline had silently agreed on.
 
 **Takeaway carried into the rest of the project:** structural/round-trip tests prove internal consistency; only a test that independently re-derives the spec's actual expected shape (a known-answer test, or — as it turned out — a real consumer like the image decoder) proves spec conformance.
+
+---
+
+## Phase 8 — Polish (2026-08-06)
+
+**Built:** `CLAUDE.md` (module map, documented limitations, the alignment-pattern bug retrospective, conventions), `README.md` (pitch, architecture, installation, usage), `examples/encode.rs` + `examples/decode.rs` (CLI smoke tests, both degrade gracefully under `--no-default-features`).
+
+**Key decision:** No source changes beyond dropping the crate doc comment's phase-progress note — by this point the implementation has been complete and fully tested since Phase 7; this phase is purely making the finished project legible to the next reader (human or AI).
+
+**Final verification (release gate):** `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean in both feature configurations; `cargo test --all-targets` — 60 passed (default), 47 passed (`--no-default-features`); manual end-to-end smoke test via the CLI examples (`encode` then `decode`) recovers the exact original text through a real PNG round trip.
+
+**Project totals across all 8 phases:** 5 real bugs found and fixed (1 originating in Phase 4 — the alignment-pattern distance formula, only caught 3 phases later in Phase 7; 4 originating in Phase 7 itself — homography normalization, Otsu tie-breaking, and two alignment-pattern search issues). The Phase 4 bug is the headline lesson of the project: round-trip self-consistency tests validate that two sides of a pipeline agree with *each other*, not that either agrees with the spec.
+
+**Next step:** merge `develop` into `main` (final step of the project-level plan).
