@@ -150,3 +150,17 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Verification:** 63/49 tests passing (+3/+2 new: a mask-score cross-check, an encode/decode segment-trace round-trip agreement check, and an `ImageDecodeTrace` sanity check), `cargo fmt`/`clippy` clean in both feature configs plus the wasm target, and the Playwright smoke test extended from 5 to 7 assertions (segment list + 8 mask-score bars on encode; finder-pattern canvas + EC-block table on decode). Manually screenshotted in both light and dark color schemes to confirm the new panels read correctly against the existing theme-aware CSS.
 
 **Bugs found:** the `<details>` element defaulted to collapsed, which contradicted the user's actual request (a panel that "appears... no extra interaction needed") — caught via a screenshot during manual verification, fixed by adding the `open` attribute so both trace panels render expanded by default while staying collapsible.
+
+---
+
+## Feature — Explanatory text in the encode/decode trace panels (2026-08-06)
+
+**Built:** a follow-up to the step-by-step trace feature above — the panels showed real numbers but no explanation of what they meant. Added a short plain-English paragraph under each of the 4 encode/4 decode step headings (what segmentation/capacity/block-layout/masking or finder-patterns/format-info/error-correction/segments actually are and why they matter), a `title` tooltip on every mode badge explaining that mode's packing ratio and charset, and small derived stats (characters + bits-per-character per segment; the winning mask's percentage improvement over the worst candidate).
+
+**Key decision:** No new Rust/WASM API needed — every value used (mode names, bit costs, mask scores, EC block data) was already returned by the existing `EncodeResult`/`DecodeResult`; this was purely a `web/app.js`/`web/style.css` presentation change (a `MODE_EXPLANATION` lookup table plus static per-step copy, computed/interpolated where a number makes the explanation concrete, e.g. "scores N% lower than the worst candidate").
+
+**Process note:** implemented directly on `main` by mistake initially (skipped creating a feature branch) — caught before committing via `git status`, fixed by stashing the changes, branching `feature/trace-step-explanations` from `develop`, and popping the stash there, keeping the project's git-flow convention intact.
+
+**Verification:** all 63/49 Rust tests still pass (unaffected — no Rust changed), `cargo fmt`/`clippy` clean, and the Playwright smoke test's existing 7 assertions still pass (segment list/mask rows/finder canvas/EC table selectors are unchanged, just with more surrounding text). Manually screenshotted both tabs to confirm the new explanatory paragraphs render correctly alongside the existing data.
+
+**Bugs found:** none.
