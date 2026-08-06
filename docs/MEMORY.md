@@ -50,3 +50,13 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 - `block_data_lengths` (the per-block data-codeword split) is exposed `pub(crate)` specifically so the decoder can mirror the identical split when de-interleaving in Phase 6 — the two directions must never independently compute this and drift apart.
 
 **Bugs found:** none. Verification here (near-capacity encode across all 160 version×level combinations) was the first test to exercise the full spec block table end-to-end, not just the small versions Annex I's worked example covers — it passed clean, giving strong confidence in Phase 1's table transcription.
+
+---
+
+## Phase 4 — Matrix construction + masking (2026-08-06)
+
+**Built:** `matrix.rs` (function patterns + shared zigzag `data_module_positions`), `mask.rs` (8 mask formulas + 4 penalty rules + best-of-8 selection), `qrcode.rs` (public `QrCode`). First phase with a complete, callable encode API — `QrCode::encode(b"...", EcLevel::Medium)` produces a real 21x21 v1 matrix end-to-end.
+
+**Key decision:** `data_module_positions` is deliberately the *only* place the zigzag data-placement order is defined, called by both the encoder's writer and (from Phase 6) the decoder's reader — a shared traversal instead of two independently-written ones that could silently drift apart.
+
+**Bug found and fixed:** `draw_alignment_pattern` reused the finder pattern's 0-indexed-range distance formula (`d.min(6-d)`) on the alignment pattern's *signed*, centered `-2..=2` range, where the correct formula is `2 - d.abs()`. This rendered every alignment pattern as a solid dark block instead of the correct concentric-ring pattern. It passed every test *in this phase* — round-trip self-consistency tests can't catch it, because both the encoder's writer and (later) the decoder's reader independently reconstruct the same *wrong* `is_function` layout from the version number and never visually re-derive the correct shape; they agree with each other, just not with the spec. It was only caught in Phase 7, once the image decoder's alignment-pattern *search* needed the real ring shape to find anything against a rendered image. Worth remembering for future work: structural round-trip tests validate self-consistency, not spec conformance.
