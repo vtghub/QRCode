@@ -126,18 +126,21 @@ pub fn penalty_score(matrix: &Matrix) -> u32 {
 }
 
 /// Try all 8 masks and return the index of the one with lowest penalty
-/// score, applying it to `matrix` (leaving the winning mask's data in
-/// place; callers that need to inspect losing candidates should clone
-/// `matrix` before calling).
-pub fn choose_and_apply_best_mask(matrix: &mut Matrix) -> u8 {
+/// score (applying it to `matrix`, leaving the winning mask's data in
+/// place) alongside every mask's penalty score — already computed while
+/// choosing the winner, so retaining all 8 for callers that want to explain
+/// the choice (e.g. the web UI's step-by-step trace) is free.
+pub fn choose_and_apply_best_mask(matrix: &mut Matrix) -> (u8, [u32; 8]) {
     let unmasked_data = matrix.read_data_bits();
     let mut best_mask = 0u8;
     let mut best_penalty = u32::MAX;
+    let mut scores = [0u32; 8];
 
     for mask in 0..8u8 {
         matrix.place_data_bits(&unmasked_data);
         apply_mask(matrix, mask);
         let penalty = penalty_score(matrix);
+        scores[mask as usize] = penalty;
         if penalty < best_penalty {
             best_penalty = penalty;
             best_mask = mask;
@@ -146,7 +149,7 @@ pub fn choose_and_apply_best_mask(matrix: &mut Matrix) -> u8 {
 
     matrix.place_data_bits(&unmasked_data);
     apply_mask(matrix, best_mask);
-    best_mask
+    (best_mask, scores)
 }
 
 #[cfg(test)]
@@ -176,6 +179,39 @@ mod tests {
         assert_eq!(finder_like_pattern_penalty(&PATTERN_LEADING_LIGHT), 40);
         let all_light = vec![false; 11];
         assert_eq!(finder_like_pattern_penalty(&all_light), 0);
+    }
+
+    #[test]
+    fn choose_and_apply_best_mask_scores_match_individually_computed_scores() {
+        use crate::encoder;
+        use crate::version::{EcLevel, Version};
+
+        let encoded = encoder::encode(
+            b"MASK SCORE CROSS CHECK 1234567890",
+            EcLevel::Medium,
+            Version::new(1).unwrap(),
+        )
+        .unwrap();
+        let mut base = Matrix::new(encoded.version);
+        base.draw_function_patterns();
+        base.reserve_format_and_version_areas();
+        base.place_data_bits(&encoded.bits);
+        let unmasked = base.read_data_bits();
+
+        let mut chosen = base.clone();
+        let (best_mask, scores) = choose_and_apply_best_mask(&mut chosen);
+
+        for mask in 0..8u8 {
+            let mut m = base.clone();
+            m.place_data_bits(&unmasked);
+            apply_mask(&mut m, mask);
+            assert_eq!(
+                scores[mask as usize],
+                penalty_score(&m),
+                "mask {mask} score mismatch"
+            );
+        }
+        assert_eq!(scores[best_mask as usize], *scores.iter().min().unwrap());
     }
 
     #[test]

@@ -67,6 +67,12 @@ try {
   const meta = await page.locator("#encode-meta").innerText();
   check("encode metadata shown", /Version \d+/.test(meta));
 
+  check(
+    "encode trace shows segments and 8 mask scores",
+    (await page.locator("#encode-trace-body .segment-list li").count()) > 0 &&
+      (await page.locator("#encode-trace-body .mask-row").count()) === 8,
+  );
+
   // Rasterize the rendered SVG to a PNG entirely in-page (same technique
   // the "Download PNG" button uses), then feed it back in via the Decode
   // tab's file input -- this exercises the real upload code path, not a
@@ -100,6 +106,13 @@ try {
     : "";
   check("decoded text matches encoded text", decodedText.includes(testText));
   check("no decode error shown", !(await page.locator("#decode-error").isVisible()));
+
+  check(
+    "decode trace shows finder-pattern canvas and EC block table",
+    (await page.locator("#decode-trace-body canvas.finder-canvas").count()) === 1 &&
+      (await page.locator("#decode-trace-body .ec-block-table tbody tr").count()) > 0,
+  );
+
   check("no console/page errors", consoleErrors.length === 0);
   if (consoleErrors.length > 0) console.log("  errors:", consoleErrors);
 

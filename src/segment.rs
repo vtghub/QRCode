@@ -36,6 +36,21 @@ pub struct Segment {
     pub end: usize,
 }
 
+/// A mode-tagged run of text, annotated with its bit cost — the shared shape
+/// the encode and decode traces both report to callers (e.g. the web UI's
+/// step-by-step breakdown). `start`/`end` are byte offsets into the *text*
+/// each direction is describing: input bytes on encode, output bytes on
+/// decode (identical for a successful round trip). `bit_cost` includes the
+/// segment's 4-bit mode indicator and character-count indicator, not just
+/// its packed data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SegmentInfo {
+    pub mode: Mode,
+    pub start: usize,
+    pub end: usize,
+    pub bit_cost: u32,
+}
+
 pub fn is_numeric(b: u8) -> bool {
     b.is_ascii_digit()
 }
@@ -63,11 +78,13 @@ pub fn kanji_pair_at(data: &[u8], i: usize) -> bool {
 }
 
 /// Exact bit cost of encoding `len` characters in `mode` (data payload
-/// only, excluding the 4-bit mode indicator and char-count indicator).
-/// Only used by this module's own brute-force cross-check tests — the real
-/// DP computes cost incrementally rather than via this closed form.
-#[cfg(test)]
-pub fn segment_data_bits(mode: Mode, len: usize) -> u32 {
+/// only, excluding the 4-bit mode indicator and char-count indicator). Used
+/// by this module's own brute-force cross-check tests, and by
+/// `encoder.rs`/`decode/segments.rs` to build a `SegmentInfo` trace after
+/// the fact — the real DP computes cost incrementally rather than via this
+/// closed form, but this is the same formula and reproduces its numbers
+/// exactly.
+pub(crate) fn segment_data_bits(mode: Mode, len: usize) -> u32 {
     match mode {
         Mode::Numeric => {
             let groups = len / 3;

@@ -6,7 +6,7 @@
 use crate::bitstream::BitWriter;
 use crate::error::QrError;
 use crate::reed_solomon;
-use crate::segment::{self, Mode, Segment};
+use crate::segment::{self, Mode, Segment, SegmentInfo};
 use crate::tables;
 use crate::version::{EcLevel, Version, VersionRange};
 
@@ -16,6 +16,10 @@ pub struct Encoded {
     /// Exactly `tables::num_raw_data_modules(version)` bits: interleaved
     /// data+EC codewords followed by any remainder-bit padding.
     pub bits: Vec<bool>,
+    /// The chosen segmentation, annotated with each segment's bit cost —
+    /// same data the DP already computed, just retained for callers that
+    /// want to explain the encoding (e.g. the web UI's step-by-step trace).
+    pub segments: Vec<SegmentInfo>,
 }
 
 /// Pick the smallest version (starting from `min_version`) that fits `data`
@@ -106,6 +110,29 @@ fn char_count(mode: Mode, byte_len: usize) -> usize {
     }
 }
 
+/// Annotate each chosen segment with its total bit cost (mode indicator +
+/// char-count indicator + packed data) — the same quantities `write_segments`
+/// computes while packing, retained here for trace/explain callers instead
+/// of being thrown away.
+fn segment_infos(data: &[u8], segments: &[Segment], range: VersionRange) -> Vec<SegmentInfo> {
+    segments
+        .iter()
+        .map(|seg| {
+            let chunk = &data[seg.start..seg.end];
+            let cc = char_count(seg.mode, chunk.len());
+            let bit_cost = 4
+                + tables::char_count_bits(seg.mode, range)
+                + segment::segment_data_bits(seg.mode, cc);
+            SegmentInfo {
+                mode: seg.mode,
+                start: seg.start,
+                end: seg.end,
+                bit_cost,
+            }
+        })
+        .collect()
+}
+
 fn write_segments(writer: &mut BitWriter, data: &[u8], segments: &[Segment], range: VersionRange) {
     for seg in segments {
         let chunk = &data[seg.start..seg.end];
@@ -177,6 +204,7 @@ fn interleave(blocks: &[&[u8]]) -> Vec<u8> {
 pub fn encode(data: &[u8], level: EcLevel, min_version: Version) -> Result<Encoded, QrError> {
     let (version, segments) = choose_version_and_segments(data, level, min_version)?;
     let range = version.range();
+    let segment_trace = segment_infos(data, &segments, range);
 
     let mut writer = BitWriter::new();
     write_segments(&mut writer, data, &segments, range);
@@ -214,7 +242,11 @@ pub fn encode(data: &[u8], level: EcLevel, min_version: Version) -> Result<Encod
     bits.extend(std::iter::repeat_n(false, tables::remainder_bits(version)));
     debug_assert_eq!(bits.len(), tables::num_raw_data_modules(version));
 
-    Ok(Encoded { version, bits })
+    Ok(Encoded {
+        version,
+        bits,
+        segments: segment_trace,
+    })
 }
 
 #[cfg(test)]

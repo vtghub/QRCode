@@ -22,6 +22,7 @@ use crate::error::QrError;
 use crate::mask;
 use crate::matrix::Matrix;
 use crate::reed_solomon;
+use crate::segment::SegmentInfo;
 use crate::tables;
 use crate::version::{EcLevel, Version};
 
@@ -34,6 +35,53 @@ pub struct DecodedQr {
     pub level: EcLevel,
     pub mask: u8,
     pub data: Vec<u8>,
+}
+
+/// One Reed-Solomon block's error-correction outcome — how much data/EC it
+/// carried and how many byte errors correction actually had to fix (`0` for
+/// a clean block).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EcBlockReport {
+    pub data_len: usize,
+    pub ec_len: usize,
+    pub errors_corrected: usize,
+}
+
+/// Intermediate values a `decode_matrix`/`decode_image` call computed along
+/// the way — not needed to just get the decoded bytes, but useful for
+/// callers that want to explain the decode (e.g. the web UI's step-by-step
+/// trace). Returned alongside the plain `DecodedQr` by the `_verbose`
+/// variant of each decode function. Only `PartialEq` (not `Eq`) since the
+/// image trace's finder-pattern coordinates are `f64`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecodeTrace {
+    /// Which of the two redundant format-info copies was used (1 or 2).
+    pub format_info_copy: u8,
+    /// The parsed segments (mode + output byte range + bit cost), in order.
+    pub segments: Vec<SegmentInfo>,
+    /// Per-block error-correction outcome, in block order.
+    pub ec_blocks: Vec<EcBlockReport>,
+    /// Only set by `decode_image`/`decode_image_verbose` (an image, not an
+    /// already-known-good grid, was involved).
+    pub image: Option<ImageDecodeTrace>,
+}
+
+/// Image-pipeline-specific trace data: the binarized image `decode_image`
+/// searched, the 3 finder patterns it found (`(x, y, module_size)` in image
+/// pixel coordinates), and the version it estimated from their spacing.
+/// Plain data (no `image`-crate types), so this type itself doesn't need to
+/// be feature-gated — only the `decode_image`/`decode_image_verbose`
+/// functions that populate it are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageDecodeTrace {
+    pub binary_width: usize,
+    pub binary_height: usize,
+    /// `true` = dark, row-major, `binary_width * binary_height` entries.
+    pub binary_dark: Vec<bool>,
+    pub finder_top_left: (f64, f64, f64),
+    pub finder_top_right: (f64, f64, f64),
+    pub finder_bottom_left: (f64, f64, f64),
+    pub estimated_version: u8,
 }
 
 fn version_from_grid_size(size: usize) -> Result<Version, QrError> {
@@ -69,12 +117,13 @@ fn deinterleave(bytes: &[u8], block_lens: &[usize]) -> Vec<Vec<u8>> {
 /// Error-correct the interleaved codeword stream: de-interleave into RS
 /// blocks (data half using the version/level's actual block-length split,
 /// EC half uniform), correct each block, and concatenate the corrected data
-/// portions back into one codeword sequence.
+/// portions back into one codeword sequence. Also reports each block's
+/// data/EC lengths and how many byte errors it actually took to fix.
 fn error_correct_codewords(
     version: Version,
     level: EcLevel,
     all_bytes: &[u8],
-) -> Result<Vec<u8>, QrError> {
+) -> Result<(Vec<u8>, Vec<EcBlockReport>), QrError> {
     let data_lens = encoder::block_data_lengths(version, level);
     let num_blocks = data_lens.len();
     let ec_len = tables::ec_codewords_per_block(version, level);
@@ -85,28 +134,36 @@ fn error_correct_codewords(
     let ec_blocks = deinterleave(ec_part, &vec![ec_len; num_blocks]);
 
     let mut corrected = Vec::with_capacity(total_data);
+    let mut reports = Vec::with_capacity(num_blocks);
     for (data_block, ec_block) in data_blocks.into_iter().zip(ec_blocks) {
+        let data_len = data_block.len();
         let mut codeword: Vec<u8> = data_block;
         codeword.extend(ec_block);
-        reed_solomon::correct(&mut codeword, ec_len)?;
+        let errors_corrected = reed_solomon::correct(&mut codeword, ec_len)?;
         codeword.truncate(codeword.len() - ec_len);
         corrected.extend(codeword);
+        reports.push(EcBlockReport {
+            data_len,
+            ec_len,
+            errors_corrected,
+        });
     }
-    Ok(corrected)
+    Ok((corrected, reports))
 }
 
-/// Decode an already-sampled boolean module grid (`true` = dark), e.g. one
-/// produced by `QrCode::to_matrix()`. This is the fast path used for
-/// round-trip testing and for callers that already have a clean bitmap;
-/// see `decode_image`/`decode_file`/`decode_bytes` (behind the `image-io`
+/// Shared body of `decode_matrix`/`decode_matrix_verbose`: decode an
+/// already-sampled boolean module grid (`true` = dark), e.g. one produced by
+/// `QrCode::to_matrix()`. This is the fast path used for round-trip testing
+/// and for callers that already have a clean bitmap; see
+/// `decode_image`/`decode_file`/`decode_bytes` (behind the `image-io`
 /// feature) for decoding real photos.
-pub fn decode_matrix(grid: &[Vec<bool>]) -> Result<DecodedQr, QrError> {
+fn decode_matrix_internal(grid: &[Vec<bool>]) -> Result<(DecodedQr, DecodeTrace), QrError> {
     let size = grid.len();
     if size == 0 || grid.iter().any(|row| row.len() != size) {
         return Err(QrError::InvalidImage);
     }
     let version = version_from_grid_size(size)?;
-    let (level, mask_id) = format_version::read_format_info(grid, size)?;
+    let (level, mask_id, format_info_copy) = format_version::read_format_info(grid, size)?;
 
     let mut m = Matrix::new(version);
     m.draw_function_patterns();
@@ -129,15 +186,37 @@ pub fn decode_matrix(grid: &[Vec<bool>]) -> Result<DecodedQr, QrError> {
         .map(|c| c.iter().fold(0u8, |acc, &b| (acc << 1) | b as u8))
         .collect();
 
-    let corrected = error_correct_codewords(version, level, &all_bytes)?;
-    let data = segments::parse_segments(&corrected, version.range())?;
+    let (corrected, ec_blocks) = error_correct_codewords(version, level, &all_bytes)?;
+    let (data, segments) = segments::parse_segments_verbose(&corrected, version.range())?;
 
-    Ok(DecodedQr {
-        version,
-        level,
-        mask: mask_id,
-        data,
-    })
+    Ok((
+        DecodedQr {
+            version,
+            level,
+            mask: mask_id,
+            data,
+        },
+        DecodeTrace {
+            format_info_copy,
+            segments,
+            ec_blocks,
+            image: None,
+        },
+    ))
+}
+
+/// Decode an already-sampled boolean module grid (`true` = dark). See
+/// `decode_matrix_internal`'s doc comment for the fast-path rationale;
+/// `decode_matrix_verbose` returns the same result plus a `DecodeTrace`.
+pub fn decode_matrix(grid: &[Vec<bool>]) -> Result<DecodedQr, QrError> {
+    decode_matrix_internal(grid).map(|(decoded, _)| decoded)
+}
+
+/// Like [`decode_matrix`], but also returns the intermediate values computed
+/// along the way (format-info copy used, parsed segments, per-block
+/// error-correction outcome) for callers that want to explain the decode.
+pub fn decode_matrix_verbose(grid: &[Vec<bool>]) -> Result<(DecodedQr, DecodeTrace), QrError> {
+    decode_matrix_internal(grid)
 }
 
 #[cfg(feature = "image-io")]
@@ -283,12 +362,11 @@ fn sample_grid(
     Ok(grid)
 }
 
-/// Decode a QR code from an already-loaded image (a real photo, screenshot,
-/// or rendered PNG) — locates finder patterns, corrects for
-/// rotation/perspective skew, samples the module grid, then defers to
-/// `decode_matrix` for the rest of the pipeline.
+/// Shared body of `decode_image`/`decode_image_verbose`: locate finder
+/// patterns, correct for rotation/perspective skew, sample the module grid,
+/// then defer to `decode_matrix_internal` for the rest of the pipeline.
 #[cfg(feature = "image-io")]
-pub fn decode_image(image: &image::DynamicImage) -> Result<DecodedQr, QrError> {
+fn decode_image_internal(image: &image::DynamicImage) -> Result<(DecodedQr, DecodeTrace), QrError> {
     let bin = binarize::binarize(image);
     let triple = finder::locate_finder_patterns(&bin)?;
     let version = estimate_version(&triple)?;
@@ -308,7 +386,47 @@ pub fn decode_image(image: &image::DynamicImage) -> Result<DecodedQr, QrError> {
         return Err(QrError::VersionInfoUnrecoverable);
     }
 
-    decode_matrix(&grid)
+    let (decoded, mut trace) = decode_matrix_internal(&grid)?;
+    trace.image = Some(ImageDecodeTrace {
+        binary_width: bin.width,
+        binary_height: bin.height,
+        binary_dark: bin.dark.clone(),
+        finder_top_left: (
+            triple.top_left.x,
+            triple.top_left.y,
+            triple.top_left.module_size,
+        ),
+        finder_top_right: (
+            triple.top_right.x,
+            triple.top_right.y,
+            triple.top_right.module_size,
+        ),
+        finder_bottom_left: (
+            triple.bottom_left.x,
+            triple.bottom_left.y,
+            triple.bottom_left.module_size,
+        ),
+        estimated_version: version.value(),
+    });
+    Ok((decoded, trace))
+}
+
+/// Decode a QR code from an already-loaded image (a real photo, screenshot,
+/// or rendered PNG). `decode_image_verbose` returns the same result plus a
+/// `DecodeTrace` (with `image: Some(..)`) for callers that want to explain
+/// the decode — which finder patterns were found and where, how many byte
+/// errors correction had to fix, etc.
+#[cfg(feature = "image-io")]
+pub fn decode_image(image: &image::DynamicImage) -> Result<DecodedQr, QrError> {
+    decode_image_internal(image).map(|(decoded, _)| decoded)
+}
+
+/// See [`decode_image`]; also returns the `DecodeTrace` intermediate values.
+#[cfg(feature = "image-io")]
+pub fn decode_image_verbose(
+    image: &image::DynamicImage,
+) -> Result<(DecodedQr, DecodeTrace), QrError> {
+    decode_image_internal(image)
 }
 
 /// Load an image from `path` (via the `image` crate's format auto-detection)
@@ -378,6 +496,32 @@ mod image_tests {
         let img = render::raster::to_image(&qr, 6, 4);
         let decoded = decode_image(&DynamicImage::ImageLuma8(img)).unwrap();
         assert_eq!(decoded.data, b"IMAGE DECODE HAPPY PATH");
+    }
+
+    #[test]
+    fn image_trace_reports_plausible_finder_patterns_and_version() {
+        let qr = QrCode::encode(b"IMAGE TRACE CHECK", EcLevel::Medium).unwrap();
+        let img = render::raster::to_image(&qr, 6, 4);
+        let (decoded, trace) = decode_image_verbose(&DynamicImage::ImageLuma8(img)).unwrap();
+        assert_eq!(decoded.data, b"IMAGE TRACE CHECK");
+
+        let image_trace = trace
+            .image
+            .expect("decode_image_verbose always populates `image`");
+        assert_eq!(image_trace.estimated_version, qr.version().value());
+        assert_eq!(
+            image_trace.binary_dark.len(),
+            image_trace.binary_width * image_trace.binary_height
+        );
+        for (x, y, module_size) in [
+            image_trace.finder_top_left,
+            image_trace.finder_top_right,
+            image_trace.finder_bottom_left,
+        ] {
+            assert!(x >= 0.0 && x < image_trace.binary_width as f64);
+            assert!(y >= 0.0 && y < image_trace.binary_height as f64);
+            assert!(module_size > 0.0);
+        }
     }
 
     #[test]
@@ -507,13 +651,36 @@ mod tests {
                 }
             }
         }
-        let decoded = decode_matrix(&grid).unwrap();
+        let (decoded, trace) = decode_matrix_verbose(&grid).unwrap();
         assert_eq!(decoded.data, b"ERROR CORRECTION TEST 1234567890");
+        let total_errors_corrected: usize =
+            trace.ec_blocks.iter().map(|b| b.errors_corrected).sum();
+        assert!(
+            total_errors_corrected > 0,
+            "expected the flipped bits to require error correction"
+        );
     }
 
     #[test]
     fn wrong_size_grid_is_rejected() {
         let grid = vec![vec![false; 22]; 22]; // not a valid 17+4v size
         assert_eq!(decode_matrix(&grid), Err(QrError::InvalidImage));
+    }
+
+    #[test]
+    fn verbose_decode_segments_match_encode_segments() {
+        let data = b"SEGMENT TRACE ROUND TRIP 1234567890";
+        let qr = QrCode::encode(data, EcLevel::Quartile).unwrap();
+        let (decoded, trace) = decode_matrix_verbose(&qr.to_matrix()).unwrap();
+        assert_eq!(decoded.data, data);
+
+        assert_eq!(qr.segments().len(), trace.segments.len());
+        for (enc, dec) in qr.segments().iter().zip(trace.segments.iter()) {
+            assert_eq!(enc.mode, dec.mode);
+            assert_eq!(enc.bit_cost, dec.bit_cost);
+        }
+        let encode_total: u32 = qr.segments().iter().map(|s| s.bit_cost).sum();
+        let decode_total: u32 = trace.segments.iter().map(|s| s.bit_cost).sum();
+        assert_eq!(encode_total, decode_total);
     }
 }

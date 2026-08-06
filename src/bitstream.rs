@@ -66,6 +66,11 @@ impl<'a> BitReader<'a> {
         self.data.len() * 8 - self.pos
     }
 
+    /// Current read position, in bits from the start of the stream.
+    pub fn bit_position(&self) -> usize {
+        self.pos
+    }
+
     pub fn read_bit(&mut self) -> Option<bool> {
         if self.pos >= self.data.len() * 8 {
             return None;

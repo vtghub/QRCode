@@ -5,6 +5,7 @@ use crate::encoder;
 use crate::error::QrError;
 use crate::mask;
 use crate::matrix::Matrix;
+use crate::segment::SegmentInfo;
 use crate::tables;
 use crate::version::{EcLevel, Version};
 
@@ -13,6 +14,8 @@ pub struct QrCode {
     matrix: Matrix,
     level: EcLevel,
     mask: u8,
+    mask_scores: [u32; 8],
+    segments: Vec<SegmentInfo>,
 }
 
 impl QrCode {
@@ -36,7 +39,7 @@ impl QrCode {
         matrix.reserve_format_and_version_areas();
         matrix.place_data_bits(&encoded.bits);
 
-        let mask = mask::choose_and_apply_best_mask(&mut matrix);
+        let (mask, mask_scores) = mask::choose_and_apply_best_mask(&mut matrix);
 
         matrix.draw_format_info(tables::format_info_bits(level, mask));
         if encoded.version.value() >= 7 {
@@ -47,6 +50,8 @@ impl QrCode {
             matrix,
             level,
             mask,
+            mask_scores,
+            segments: encoded.segments,
         })
     }
 
@@ -77,6 +82,43 @@ impl QrCode {
         (0..size)
             .map(|r| (0..size).map(|c| self.is_dark(r, c)).collect())
             .collect()
+    }
+
+    /// The chosen segmentation (mode + byte range + bit cost for each run),
+    /// in input order — e.g. for a step-by-step "how this was encoded"
+    /// explanation.
+    pub fn segments(&self) -> &[SegmentInfo] {
+        &self.segments
+    }
+
+    /// Every candidate mask's penalty score (spec §7.8.3), indexed by mask
+    /// number 0-7; lower is better. `mask()` is the index of the minimum.
+    pub fn mask_scores(&self) -> [u32; 8] {
+        self.mask_scores
+    }
+
+    /// Total data-codeword bits available at this symbol's version/level —
+    /// what `segments()`' bit costs (plus a small terminator/padding
+    /// overhead) had to fit within.
+    pub fn capacity_bits(&self) -> usize {
+        tables::total_data_codewords(self.version(), self.level()) * 8
+    }
+
+    /// Number of Reed-Solomon blocks the data codewords are split across.
+    pub fn num_ec_blocks(&self) -> usize {
+        tables::num_error_correction_blocks(self.version(), self.level())
+    }
+
+    /// EC codewords appended to *each* block.
+    pub fn ec_codewords_per_block(&self) -> usize {
+        tables::ec_codewords_per_block(self.version(), self.level())
+    }
+
+    /// Data-codeword length of each block, in block order (group 1 blocks,
+    /// then group 2 blocks, each one codeword longer — see
+    /// `encoder::block_data_lengths`).
+    pub fn data_codewords_per_block(&self) -> Vec<usize> {
+        encoder::block_data_lengths(self.version(), self.level())
     }
 }
 
