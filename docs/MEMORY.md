@@ -70,3 +70,15 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Key decision:** Kept the `image` crate as the *only* dependency and made sure it's provably optional — `cargo test --no-default-features` was run alongside the default build from this phase onward specifically to catch any accidental leakage of the feature gate (e.g. an un-gated `use image::...` that would break the minimal build). Both configurations passed clean (44 vs. 42 tests, the 2-test difference being exactly the raster-only tests compiled out).
 
 **Bugs found:** none.
+
+---
+
+## Phase 6 — Decode fast path (2026-08-06)
+
+**Built:** `decode/format_version.rs` (format info read-back), `decode/segments.rs` (bitstream-to-bytes), `decode/mod.rs`'s `decode_matrix` (the fast path — no image geometry, just a known-good grid).
+
+**Key decision:** `decode_matrix` determines version directly from grid *size* (`17 + 4v`), not by reading version-info bits — for an already-sampled grid the size is authoritative and free, so there's no reason to pay for a BCH read the caller doesn't need. (Version-info reading is added in Phase 7 purely as a cross-check for the image path, where geometric estimation can be off by one version step.)
+
+**Milestone — the project's strongest correctness signal:** `round_trips_across_every_version_and_level` runs a full `encode -> to_matrix() -> decode_matrix()` round trip across all 40 versions x 4 EC levels. This is what actually validates the entire pipeline end-to-end (segmentation, RS split/interleave, matrix placement, mask selection, and their exact decode-side inverses all have to agree) — passing here is much stronger evidence of correctness than any single unit test, and it passed clean on the first attempt built on the already-tested Phase 1-5 primitives.
+
+**Bugs found:** none in this phase's own logic — but this is the phase whose tests would have caught Phase 4's alignment-pattern bug had it affected data correctness (it didn't, since both directions shared the same wrong `is_function` layout consistently; see Phase 4's entry).
