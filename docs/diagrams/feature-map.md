@@ -2,7 +2,7 @@
 
 Maps user-facing features to the modules that implement them, grown incrementally as each phase lands.
 
-## Current state: after Phase 6 (decode fast path)
+## Current state: after Phase 7 (image decode) — all features complete
 
 ```mermaid
 graph LR
@@ -17,6 +17,10 @@ graph LR
         maskMod["mask.rs"]
         formatVersion["decode/format_version.rs"]
         segments["decode/segments.rs"]
+        binarize["decode/binarize.rs"]
+        finder["decode/finder.rs"]
+        perspective["decode/perspective.rs"]
+        alignment["decode/alignment.rs"]
     end
 
     subgraph "Live features"
@@ -24,10 +28,7 @@ graph LR
         svgFeat["render::svg::to_svg()"]
         pngFeat["render::raster::save_png()\n(image-io feature)"]
         decodeMatrix["decode_matrix()\nfrom a known-good grid"]
-    end
-
-    subgraph "Planned features (not yet implemented)"
-        decodeImage["Decode from a real photo"]
+        decodeImage["decode_image()/decode_file()/decode_bytes()\nfrom a real photo (image-io feature)"]
     end
 
     encode --> encoderMod
@@ -46,8 +47,15 @@ graph LR
     decodeMatrix --> rs
     decodeMatrix --> formatVersion
     decodeMatrix --> segments
+    decodeImage --> binarize
+    decodeImage --> finder
+    decodeImage --> perspective
+    decodeImage --> alignment
+    decodeImage --> decodeMatrix
 
-    style decodeMatrix fill:#dfd,stroke:#4a4
+    style decodeImage fill:#dfd,stroke:#4a4
 ```
+
+*All 5 planned features are now implemented. Phase 8 adds documentation and examples, not new features.*
 
 *(Updated after every phase to link each feature to its implementing module(s).)*

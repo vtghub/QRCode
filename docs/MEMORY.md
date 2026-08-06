@@ -82,3 +82,23 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Milestone — the project's strongest correctness signal:** `round_trips_across_every_version_and_level` runs a full `encode -> to_matrix() -> decode_matrix()` round trip across all 40 versions x 4 EC levels. This is what actually validates the entire pipeline end-to-end (segmentation, RS split/interleave, matrix placement, mask selection, and their exact decode-side inverses all have to agree) — passing here is much stronger evidence of correctness than any single unit test, and it passed clean on the first attempt built on the already-tested Phase 1-5 primitives.
 
 **Bugs found:** none in this phase's own logic — but this is the phase whose tests would have caught Phase 4's alignment-pattern bug had it affected data correctness (it didn't, since both directions shared the same wrong `is_function` layout consistently; see Phase 4's entry).
+
+---
+
+## Phase 7 — Image decode (2026-08-06)
+
+**Built:** `decode/binarize.rs` (grayscale + Otsu threshold), `decode/finder.rs` (1:1:3:1:1 finder-pattern scan + clustering + ordering), `decode/perspective.rs` (closed-form projective transform + 3x3 inversion), `decode/alignment.rs` (alignment-pattern refinement), and `decode_image`/`decode_file`/`decode_bytes` in `decode/mod.rs`. The hardest phase — and the one that found the most real bugs, several of them pre-existing from earlier phases that self-consistency tests structurally couldn't catch.
+
+**Key decisions:**
+- The 4th homography correspondence point (beyond the 3 finder centers) is the refined alignment-pattern center for versions >= 2, or a parallelogram-law estimate (`BR ~= TR + BL - TL`) for version 1 (which has no alignment pattern) — an intentional, documented accuracy tradeoff: version 1 only handles pure-affine distortion correctly, not genuine perspective skew.
+- Alignment-pattern detection matches only the *inner* light-dark-light triple, not all 5 rings — the outer border merging with adjacent data modules broke a stricter check (see bugs below).
+- Version >= 7 gets a version-info cross-check (`read_version_info`) against the geometric size estimate, since photo geometry can plausibly be off by one version step in a way an already-known-good grid (Phase 6) never is.
+
+**Bugs found and fixed (this phase found more real bugs than all previous phases combined — expected, since it's the first phase to touch real geometry/image noise rather than exact synthetic data):**
+1. `build_transform`'s final transform composition divided already-correct image-space pixel coordinates by `size` a second time — leftover from an earlier incorrect derivation. Caught immediately by the first image-decode test (garbage sample positions -> `FormatInfoUnrecoverable`, not a subtle wrong answer).
+2. Alignment-pattern search tolerance was self-relative (derived from the candidate window's own average) instead of anchored to the already-known `module_size` — far too permissive against effectively-random surrounding data modules.
+3. Alignment-pattern search originally required all 5 rings to be isolated, correctly-sized runs; the outer border routinely merges with adjacent data modules into one oversized run. Redesigned around the inner 3 runs only.
+4. Otsu threshold tie-breaking picked the first threshold achieving max between-class variance, which for a real bimodal histogram (a gap between clusters) lands right at the edge of one cluster instead of the middle of the gap — fixed to return the midpoint of the two class means.
+5. **Phase 4's `draw_alignment_pattern` distance-formula bug** (signed vs. unsigned range) was finally caught here — see Phase 4's entry above. This is the clearest illustration in the whole project of why round-trip self-consistency tests aren't sufficient on their own: it took a consumer that visually re-derives the *correct* spec shape (the image decoder's pattern search) to expose a bug both sides of the encode/decode pipeline had silently agreed on.
+
+**Takeaway carried into the rest of the project:** structural/round-trip tests prove internal consistency; only a test that independently re-derives the spec's actual expected shape (a known-answer test, or — as it turned out — a real consumer like the image decoder) proves spec conformance.

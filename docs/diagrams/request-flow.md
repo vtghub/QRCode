@@ -61,12 +61,36 @@ sequenceDiagram
     DecodeMod-->>Caller: DecodedQr { version, level, mask, data }
 ```
 
-## Decode-from-image flow (not yet implemented — lands in Phase 7)
+## Decode-from-image flow (added Phase 7)
 
 ```mermaid
 sequenceDiagram
     participant Caller
-    Note over Caller: decode_image/decode_file/decode_bytes land in Phase 7\n(binarize -> locate finder patterns -> perspective correct -> sample grid -> decode_matrix).
+    participant DecodeMod as decode/mod.rs::decode_image
+    participant Binarize as decode/binarize.rs
+    participant Finder as decode/finder.rs
+    participant Alignment as decode/alignment.rs
+    participant Perspective as decode/perspective.rs
+    participant FormatVersion as decode/format_version.rs
+    participant DecodeMatrix as decode_matrix (Phase 6 flow)
+
+    Caller->>DecodeMod: decode_image(image)
+    DecodeMod->>Binarize: binarize(image) [grayscale + Otsu threshold]
+    Binarize-->>DecodeMod: BinaryImage (pixel-resolution bit grid)
+    DecodeMod->>Finder: locate_finder_patterns(img)
+    Finder-->>DecodeMod: FinderTriple (TL, TR, BL centers + module size)
+    DecodeMod->>DecodeMod: estimate_version(triple) [from geometry]
+    DecodeMod->>Alignment: locate_alignment_pattern(img, expected_pos, module_size)\n[versions >= 2 only]
+    Alignment-->>DecodeMod: refined 4th correspondence point
+    DecodeMod->>Perspective: from_unit_square_to_quad(...).inverse() [build grid<->image transform]
+    Perspective-->>DecodeMod: PerspectiveTransform
+    DecodeMod->>DecodeMod: sample_grid(img, transform, version)
+    DecodeMod->>FormatVersion: read_version_info(grid, size) [versions >= 7: cross-check]
+    DecodeMod->>DecodeMatrix: decode_matrix(sampled_grid)
+    DecodeMatrix-->>DecodeMod: DecodedQr
+    DecodeMod-->>Caller: DecodedQr { version, level, mask, data }
 ```
+
+`decode_file`/`decode_bytes` are thin wrappers: load the image via the `image` crate, then call `decode_image`.
 
 *(Updated after every phase.)*
