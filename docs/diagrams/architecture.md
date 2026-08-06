@@ -93,4 +93,25 @@ graph TD
     style webUi fill:#dfd,stroke:#4a4
 ```
 
+## Feature: Step-by-step trace (algorithm step visualization)
+
+No new modules — this feature is additive public API on `qrcode.rs`/`decode/mod.rs` (and their existing dependencies `mask.rs`/`segment.rs`/`reed_solomon.rs`/`decode/format_version.rs`/`decode/segments.rs`, all already in the diagram above), threaded through the same `wasmBindings`/`webUi` boundary the web UI feature established. Shown as the data these existing edges now also carry, not new edges.
+
+```mermaid
+graph TD
+    qrcodeStruct["qrcode.rs::QrCode\n+ segments(), mask_scores(),\ncapacity_bits(), ec block getters"]
+    decodeMod["decode/mod.rs\n+ EcBlockReport, DecodeTrace,\nImageDecodeTrace, *_verbose fns"]
+    wasmBindings2["web/wasm-bindings/src/lib.rs\n+ SegmentInfoJs, EcBlockInfoJs,\nFinderPatternJs"]
+    webUiTrace["web/app.js\n+ renderEncodeTrace(), renderDecodeTrace()"]
+
+    wasmBindings2 -->|calls| qrcodeStruct
+    wasmBindings2 -->|calls| decodeMod
+    webUiTrace -->|reads EncodeResult/DecodeResult\ntrace fields| wasmBindings2
+
+    style qrcodeStruct fill:#dfd,stroke:#4a4
+    style decodeMod fill:#dfd,stroke:#4a4
+    style wasmBindings2 fill:#dfd,stroke:#4a4
+    style webUiTrace fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*

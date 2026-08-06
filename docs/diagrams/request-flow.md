@@ -116,10 +116,32 @@ sequenceDiagram
     User->>JS: drops/picks an image, or captures a webcam frame
     JS->>JS: draw to &lt;canvas&gt;, ctx.getImageData() [browser decodes the file format]
     JS->>Wasm: decode_rgba(width, height, pixels)
-    Wasm->>Core: RgbaImage::from_raw() -> decode::decode_image()
-    Core-->>Wasm: DecodedQr
-    Wasm-->>JS: DecodeResult
+    Wasm->>Core: RgbaImage::from_raw() -> decode::decode_image_verbose()
+    Core-->>Wasm: (DecodedQr, DecodeTrace)
+    Wasm-->>JS: DecodeResult (text/metadata + trace fields)
     JS-->>User: decoded text + version/level/mask
+```
+
+## Step-by-step trace (added: algorithm step visualization feature)
+
+Not a new call flow — `encode`/`decode_rgba` above already return everything needed; this just documents what's *inside* those results now. `QrCode::encode()` internally retains the DP's chosen segments (with bit costs) and all 8 masks' penalty scores instead of discarding everything but the winner; `decode_matrix_internal`/`decode_image_internal` (the shared body both `decode_matrix`/`decode_matrix_verbose` and `decode_image`/`decode_image_verbose` call into) build a `DecodeTrace` the same way — one code path per direction, so the plain and `_verbose` variants can't drift apart.
+
+```mermaid
+sequenceDiagram
+    participant JS as app.js
+    participant EncodeTrace as EncodeResult (wasm)
+    participant DecodeTrace as DecodeResult (wasm)
+
+    Note over JS,EncodeTrace: Encode tab, after encode()
+    JS->>EncodeTrace: read segments()/maskScores()/capacityBits()/...
+    EncodeTrace-->>JS: segment list, capacity %, block layout, 8 mask scores
+    JS-->>JS: render "How this was encoded" &lt;details&gt;
+
+    Note over JS,DecodeTrace: Decode tab, after decode_rgba()
+    JS->>DecodeTrace: read segments()/ecBlocks()/finderTopLeft()/binaryDark()/...
+    DecodeTrace-->>JS: segment list, EC block table, finder-pattern coords, binarized bitmap
+    JS-->>JS: redraw binarized image + 3 labeled finder-pattern boxes on a &lt;canvas&gt;
+    JS-->>JS: render "How this was decoded" &lt;details&gt;
 ```
 
 *(Updated after every phase/feature.)*

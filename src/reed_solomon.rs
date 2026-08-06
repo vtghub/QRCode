@@ -144,12 +144,13 @@ fn eval_low_degree_first(poly: &[u8], x: u8) -> u8 {
 
 /// Error-correct a received codeword in place. `ec_len` is the number of
 /// trailing EC bytes (so this block can correct up to `ec_len / 2` byte
-/// errors). Returns `Err` if the errors exceed that capacity — callers must
-/// not treat a failed correction as "close enough".
-pub fn correct(codeword: &mut [u8], ec_len: usize) -> Result<(), crate::error::QrError> {
+/// errors). Returns the number of byte errors actually corrected (`0` if
+/// the codeword was already clean), or `Err` if the errors exceed that
+/// capacity — callers must not treat a failed correction as "close enough".
+pub fn correct(codeword: &mut [u8], ec_len: usize) -> Result<usize, crate::error::QrError> {
     let syn = syndromes(codeword, ec_len);
     if syn.iter().all(|&s| s == 0) {
-        return Ok(()); // no errors
+        return Ok(0); // no errors
     }
 
     let lambda = berlekamp_massey(&syn);
@@ -208,7 +209,7 @@ pub fn correct(codeword: &mut [u8], ec_len: usize) -> Result<(), crate::error::Q
     if !verify.iter().all(|&s| s == 0) {
         return Err(crate::error::QrError::ReedSolomonUncorrectable);
     }
-    Ok(())
+    Ok(num_errors)
 }
 
 /// Multiply two low-degree-first polynomials, truncated to `max_len`
@@ -309,7 +310,7 @@ mod tests {
             corrupt_n_bytes(&mut corrupted, t + 1, &mut rng);
             match correct(&mut corrupted, ec_len) {
                 Err(_) => caught_uncorrectable_or_wrong += 1,
-                Ok(()) => {
+                Ok(_) => {
                     // A false "success" must never silently return the wrong
                     // data — if this ever fires, `correct` is unsound.
                     assert_ne!(

@@ -87,4 +87,25 @@ graph LR
     style webPageDecode fill:#dfd,stroke:#4a4
 ```
 
+## Feature: Step-by-step trace (algorithm step visualization)
+
+Not a new decode/encode entrypoint — `decode_rgba` switched from calling `decode_image()` to `decode_image_verbose()` (same pipeline, now also returning a `DecodeTrace`); `encode()` reads new getters off the same `QrCode` it already built.
+
+```mermaid
+graph LR
+    encode["QrCode::encode()"]
+    decodeImageVerbose["decode_image_verbose()"]
+
+    subgraph "New: web UI step-by-step panels"
+        encodeTracePanel["web/ Encode tab:\n'How this was encoded'"]
+        decodeTracePanel["web/ Decode tab:\n'How this was decoded'"]
+    end
+
+    encodeTracePanel --> encode
+    decodeTracePanel --> decodeImageVerbose
+
+    style encodeTracePanel fill:#dfd,stroke:#4a4
+    style decodeTracePanel fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature to link each feature to its implementing module(s).)*

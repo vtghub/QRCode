@@ -6,7 +6,7 @@
 
 use crate::bitstream::BitReader;
 use crate::error::QrError;
-use crate::segment::Mode;
+use crate::segment::{Mode, SegmentInfo};
 use crate::tables;
 use crate::version::VersionRange;
 
@@ -91,10 +91,16 @@ fn unpack_kanji(reader: &mut BitReader, count: usize, out: &mut Vec<u8>) -> Resu
 }
 
 /// Parse the terminated sequence of mode segments out of `data`, returning
-/// the concatenated original bytes.
-pub fn parse_segments(data: &[u8], range: VersionRange) -> Result<Vec<u8>, QrError> {
+/// the concatenated original bytes plus a per-segment trace (mode, output
+/// byte range, bit cost) — e.g. for the web UI's step-by-step explanation.
+/// The inverse of `encoder.rs`'s `segment_infos`.
+pub fn parse_segments_verbose(
+    data: &[u8],
+    range: VersionRange,
+) -> Result<(Vec<u8>, Vec<SegmentInfo>), QrError> {
     let mut reader = BitReader::new(data);
     let mut out = Vec::new();
+    let mut infos = Vec::new();
 
     loop {
         // Fewer than 4 bits left (or all zero, the terminator) means we're
@@ -102,6 +108,7 @@ pub fn parse_segments(data: &[u8], range: VersionRange) -> Result<Vec<u8>, QrErr
         if reader.bits_remaining() < 4 {
             break;
         }
+        let start_bit = reader.bit_position();
         let indicator = reader.read_bits(4).unwrap();
         if indicator == tables::TERMINATOR {
             break;
@@ -113,15 +120,22 @@ pub fn parse_segments(data: &[u8], range: VersionRange) -> Result<Vec<u8>, QrErr
             .read_bits(count_bits)
             .ok_or(QrError::UnexpectedEndOfData)? as usize;
 
+        let out_start = out.len();
         match mode {
             Mode::Numeric => unpack_numeric(&mut reader, count, &mut out)?,
             Mode::Alphanumeric => unpack_alphanumeric(&mut reader, count, &mut out)?,
             Mode::Byte => unpack_byte(&mut reader, count, &mut out)?,
             Mode::Kanji => unpack_kanji(&mut reader, count, &mut out)?,
         }
+        infos.push(SegmentInfo {
+            mode,
+            start: out_start,
+            end: out.len(),
+            bit_cost: (reader.bit_position() - start_bit) as u32,
+        });
     }
 
-    Ok(out)
+    Ok((out, infos))
 }
 
 #[cfg(test)]

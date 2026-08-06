@@ -17,7 +17,8 @@ mod segment;
 mod tables;
 pub mod version;
 
-pub use decode::{DecodedQr, decode_matrix};
+pub use decode::{DecodeTrace, DecodedQr, EcBlockReport, decode_matrix, decode_matrix_verbose};
 pub use error::QrError;
 pub use qrcode::QrCode;
+pub use segment::{Mode, SegmentInfo};
 pub use version::{EcLevel, Version};

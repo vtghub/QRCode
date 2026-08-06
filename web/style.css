@@ -215,6 +215,174 @@ button.secondary {
   background: #000;
 }
 
+/* Step-by-step trace ("How this was encoded/decoded") */
+
+details.trace {
+  margin-top: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem 1rem 1rem;
+  background: var(--panel-bg);
+}
+
+details.trace summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.75rem 0;
+}
+
+.trace-body h3 {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.trace-body h3:first-child {
+  margin-top: 0.5rem;
+}
+
+.trace-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.35rem 0 0;
+}
+
+.segment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.segment-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+
+.mode-badge {
+  display: inline-block;
+  padding: 0.1em 0.5em;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.mode-numeric {
+  background: #2563eb;
+}
+
+.mode-alphanumeric {
+  background: #059669;
+}
+
+.mode-byte {
+  background: #6b7280;
+}
+
+.mode-kanji {
+  background: #d97706;
+}
+
+.segment-text {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+}
+
+.segment-bits {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-left: auto;
+}
+
+.capacity-bar-track {
+  background: var(--border);
+  border-radius: 999px;
+  height: 0.6rem;
+  overflow: hidden;
+}
+
+.capacity-bar {
+  background: var(--accent);
+  height: 100%;
+}
+
+.mask-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.mask-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.mask-row.winner .mask-label {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.mask-label {
+  color: var(--muted);
+}
+
+.mask-bar-track {
+  background: var(--border);
+  border-radius: 999px;
+  height: 0.5rem;
+  overflow: hidden;
+  display: block;
+}
+
+.mask-bar {
+  background: var(--muted);
+  height: 100%;
+  display: block;
+}
+
+.mask-row.winner .mask-bar {
+  background: var(--accent);
+}
+
+.mask-score {
+  text-align: right;
+  color: var(--muted);
+}
+
+.finder-canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #000;
+}
+
+.ec-block-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.ec-block-table th,
+.ec-block-table td {
+  text-align: left;
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.ec-block-table tr.has-errors td {
+  color: var(--error-fg);
+}
+
 footer {
   margin-top: 3rem;
   padding-top: 1rem;

@@ -15,8 +15,10 @@ fn get(grid: &[Vec<bool>], r: usize, c: usize) -> bool {
 
 /// Read and BCH-correct the 15-bit format info word, trying copy 1 (around
 /// the top-left finder pattern) then copy 2 (split across the bottom-left
-/// column and top-right row) if the first is unrecoverable.
-pub fn read_format_info(grid: &[Vec<bool>], size: usize) -> Result<(EcLevel, u8), QrError> {
+/// column and top-right row) if the first is unrecoverable. The returned
+/// `u8` is which copy was actually used (1 or 2), for callers that want to
+/// explain the decode (e.g. the web UI's step-by-step trace).
+pub fn read_format_info(grid: &[Vec<bool>], size: usize) -> Result<(EcLevel, u8, u8), QrError> {
     let mut copy1 = 0u16;
     for i in 0..6u32 {
         copy1 |= (get(grid, 8, i as usize) as u16) << i;
@@ -27,8 +29,8 @@ pub fn read_format_info(grid: &[Vec<bool>], size: usize) -> Result<(EcLevel, u8)
     for i in 9..15u32 {
         copy1 |= (get(grid, (14 - i) as usize, 8) as u16) << i;
     }
-    if let Some(result) = tables::decode_format_info(copy1) {
-        return Ok(result);
+    if let Some((level, mask)) = tables::decode_format_info(copy1) {
+        return Ok((level, mask, 1));
     }
 
     let mut copy2 = 0u16;
@@ -38,7 +40,9 @@ pub fn read_format_info(grid: &[Vec<bool>], size: usize) -> Result<(EcLevel, u8)
     for i in 7..15u32 {
         copy2 |= (get(grid, 8, size - 15 + i as usize) as u16) << i;
     }
-    tables::decode_format_info(copy2).ok_or(QrError::FormatInfoUnrecoverable)
+    tables::decode_format_info(copy2)
+        .map(|(level, mask)| (level, mask, 2))
+        .ok_or(QrError::FormatInfoUnrecoverable)
 }
 
 /// Read and BCH-correct the 18-bit version info word (versions 7-40 only),
