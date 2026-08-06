@@ -37,6 +37,13 @@ const MODE_CLASS = {
   Kanji: "mode-kanji",
 };
 
+const MODE_EXPLANATION = {
+  Numeric: "Numeric mode: packs 3 digits into 10 bits (~3.3 bits/digit) -- the most compact mode, but only usable for pure digit runs (0-9).",
+  Alphanumeric: "Alphanumeric mode: packs 2 characters into 11 bits (~5.5 bits/char) from QR's 45-character set (0-9, A-Z, space, and $%*+-./:).",
+  Byte: "Byte mode: 1 byte (8 bits) per character -- the fallback mode, used for lowercase letters, punctuation, or anything outside the other modes' charsets.",
+  Kanji: "Kanji mode: packs 2 Shift-JIS bytes into 13 bits per character -- the most compact mode for Japanese text.",
+};
+
 /** `start`/`end` on a segment are UTF-8 *byte* offsets (matching the Rust
  * side's `&[u8]`), not JS UTF-16 string indices -- re-encode to bytes
  * before slicing so multi-byte characters don't shift the boundaries. */
@@ -51,14 +58,21 @@ function renderSegmentList(fullText, segments) {
     .map((seg) => {
       const preview = segmentText(fullText, seg.start, seg.end);
       const cls = MODE_CLASS[seg.mode] || "mode-byte";
+      const charCount = [...preview].length;
+      const bitsPerChar = charCount > 0 ? (seg.bitCost / charCount).toFixed(1) : "0";
+      const explain = escapeHtml(MODE_EXPLANATION[seg.mode] || "");
       return (
-        `<li><span class="mode-badge ${cls}">${escapeHtml(seg.mode)}</span> ` +
+        `<li><span class="mode-badge ${cls}" title="${explain}">${escapeHtml(seg.mode)}</span> ` +
         `<span class="segment-text">${escapeHtml(preview)}</span> ` +
-        `<span class="segment-bits">${seg.bitCost} bits</span></li>`
+        `<span class="segment-bits">${seg.bitCost} bits (${charCount} chars, ~${bitsPerChar}/char)</span></li>`
       );
     })
     .join("");
-  return `<ul class="segment-list">${items}</ul>`;
+  return (
+    `<ul class="segment-list">${items}</ul>` +
+    `<p class="trace-note">Hover a mode badge for how that mode packs characters. ` +
+    `The encoder mixes modes within one symbol whenever it saves bits over using a single mode throughout.</p>`
+  );
 }
 
 function renderMaskScores(scores, winningMask) {
@@ -85,17 +99,32 @@ function renderEncodeTrace(text, result) {
   const blocksSummary = blockLens
     .map((len, i) => `#${i + 1}: ${len}+${result.ecCodewordsPerBlock}`)
     .join(", ");
+  const scores = Array.from(result.maskScores);
+  const bestScore = scores[result.mask];
+  const worstScore = Math.max(...scores);
+  const savedPct = worstScore > 0 ? (((worstScore - bestScore) / worstScore) * 100).toFixed(0) : "0";
 
   encodeTraceBody.innerHTML =
     `<h3>1. Segmentation</h3>` +
+    `<p class="trace-note explain">Your text is split into runs, and the cheapest available mode is chosen for each run ` +
+    `(Numeric &lt; Alphanumeric &lt; Byte in bits-per-character, but each only covers certain characters -- see below). ` +
+    `Mixing modes mid-symbol is normal and often saves real space.</p>` +
     renderSegmentList(text, result.segments) +
     `<h3>2. Capacity</h3>` +
+    `<p class="trace-note explain">Each QR version (1-40) has a fixed data-bit capacity at a given error-correction level. ` +
+    `The encoder auto-selects the <strong>smallest</strong> version whose capacity fits your segmented bit cost plus a small terminator/padding overhead -- ` +
+    `that's why longer text or a higher EC level can jump you to a larger, higher-module-count symbol.</p>` +
     `<div class="capacity-bar-track"><div class="capacity-bar" style="width:${usedPct}%"></div></div>` +
-    `<p class="trace-note">${result.usedDataBits} of ${result.capacityBits} data bits used (${usedPct.toFixed(1)}%)</p>` +
+    `<p class="trace-note">${result.usedDataBits} of ${result.capacityBits} data bits used (${usedPct.toFixed(1)}%) at Version ${result.version}.</p>` +
     `<h3>3. Error-correction block layout</h3>` +
+    `<p class="trace-note explain">Data codewords are split into one or more Reed-Solomon blocks, each with its own error-correction codewords appended. ` +
+    `More/smaller blocks (larger versions) let damage in one region of the symbol be repaired independently of the rest.</p>` +
     `<p class="trace-note">${result.numEcBlocks} block(s), each with ${result.ecCodewordsPerBlock} EC codewords &mdash; data codewords per block: ${escapeHtml(blocksSummary)}</p>` +
     `<h3>4. Mask selection (all 8 candidates)</h3>` +
-    renderMaskScores(Array.from(result.maskScores), result.mask);
+    `<p class="trace-note explain">XOR-ing the data with a mask pattern before drawing it breaks up long runs, repeating stripes, and finder-pattern look-alikes that could ` +
+    `confuse a scanner. All 8 spec-defined masks are tried and penalty-scored (spec &sect;7.8.3: long runs, 2&times;2 blocks, finder-like patterns, dark/light imbalance -- lower is better); ` +
+    `the winner here scores ${savedPct}% lower than the worst candidate.</p>` +
+    renderMaskScores(scores, result.mask);
   encodeTrace.hidden = false;
 }
 
@@ -249,22 +278,39 @@ function renderFinderCanvas(result) {
 function renderDecodeTrace(result) {
   decodeTraceBody.innerHTML = "";
 
-  const h1 = document.createElement("h3");
-  h1.textContent = "1. Finder patterns located";
-  decodeTraceBody.appendChild(h1);
+  const intro1 = document.createElement("div");
+  intro1.innerHTML =
+    `<h3>1. Finder patterns located</h3>` +
+    `<p class="trace-note explain">The three large squares (top-left, top-right, bottom-left) each have a distinctive 1:1:3:1:1 dark/light ` +
+    `run-length ratio in any direction through their center, so a scan can find and orient the symbol even rotated or skewed -- ` +
+    `there's deliberately no 4th square at the bottom-right, which is how a decoder tells "right-side up" from any other rotation.</p>`;
+  decodeTraceBody.appendChild(intro1);
   decodeTraceBody.appendChild(renderFinderCanvas(result));
   const note = document.createElement("p");
   note.className = "trace-note";
-  note.textContent = `Estimated version ${result.estimatedVersion} from finder-pattern spacing.`;
+  note.textContent =
+    `Estimated Version ${result.estimatedVersion} from the spacing between finder-pattern centers, ` +
+    `then cross-checked against the symbol's own encoded version number.`;
   decodeTraceBody.appendChild(note);
 
   const rest = document.createElement("div");
   rest.innerHTML =
     `<h3>2. Format info</h3>` +
-    `<p class="trace-note">Read from redundant copy ${result.formatInfoCopy} of 2.</p>` +
+    `<p class="trace-note explain">A 15-bit field (error-correction level + mask number, with its own BCH error correction) is stored ` +
+    `redundantly in two fixed locations next to the finder patterns. The decoder needs this before it can even attempt to read data: ` +
+    `the mask tells it how to un-XOR the modules, and the EC level tells it how the codewords are split into blocks.</p>` +
+    `<p class="trace-note">Read from redundant copy ${result.formatInfoCopy} of 2` +
+    (result.formatInfoCopy === 2 ? " (copy 1 was unrecoverable, or this photo simply favored copy 2's location)." : ".") +
+    `</p>` +
     `<h3>3. Error correction</h3>` +
+    `<p class="trace-note explain">Each Reed-Solomon block can repair up to half its EC-codeword count in corrupted bytes on its own, ` +
+    `independently of the other blocks. "clean" means that block's bytes matched exactly as transmitted; a nonzero count means the decoder ` +
+    `actively reconstructed damaged/misread data using the redundancy -- not a failure, that's the error correction working as designed.</p>` +
     renderEcBlockTable(result.ecBlocks) +
     `<h3>4. Segments parsed</h3>` +
+    `<p class="trace-note explain">The corrected data bits are read back as a sequence of mode + character-count headers followed by packed ` +
+    `characters -- the exact inverse of how <code>encode()</code> wrote them. A successful round trip means this list matches the Encode tab's ` +
+    `segmentation for the same text.</p>` +
     renderSegmentList(result.text, result.segments);
   decodeTraceBody.appendChild(rest);
 
