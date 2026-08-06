@@ -34,12 +34,39 @@ sequenceDiagram
 
 Not diagrammed separately — `render::svg::to_svg`/`render::raster::to_image` are thin, one-shot readers of an already-built `QrCode`'s `is_dark(row, col)` grid (no additional call flow beyond "iterate modules, draw"). See the encode flow above for how that `QrCode` gets built.
 
-## Decode flows (not yet implemented — land in Phase 6 and Phase 7)
+## Decode-from-grid flow (added Phase 6)
 
 ```mermaid
 sequenceDiagram
     participant Caller
-    Note over Caller: decode_matrix (Phase 6) and decode_image (Phase 7)\nboth land after this point in the project's history.
+    participant DecodeMod as decode/mod.rs::decode_matrix
+    participant FormatVersion as decode/format_version.rs
+    participant Matrix as matrix.rs
+    participant Mask as mask.rs
+    participant RS as reed_solomon.rs
+    participant Segments as decode/segments.rs
+
+    Caller->>DecodeMod: decode_matrix(grid)
+    DecodeMod->>DecodeMod: version_from_grid_size(size)
+    DecodeMod->>FormatVersion: read_format_info(grid, size)
+    FormatVersion-->>DecodeMod: (level, mask_id)
+    DecodeMod->>Matrix: draw_function_patterns() + reserve_format_and_version_areas()
+    DecodeMod->>Matrix: overlay grid's data cells
+    DecodeMod->>Mask: apply_mask(matrix, mask_id) [unmask]
+    DecodeMod->>Matrix: read_data_bits()
+    DecodeMod->>RS: correct(codeword, ec_len) [per block, after de-interleave]
+    RS-->>DecodeMod: corrected data codewords
+    DecodeMod->>Segments: parse_segments(corrected, range)
+    Segments-->>DecodeMod: original bytes
+    DecodeMod-->>Caller: DecodedQr { version, level, mask, data }
+```
+
+## Decode-from-image flow (not yet implemented — lands in Phase 7)
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    Note over Caller: decode_image/decode_file/decode_bytes land in Phase 7\n(binarize -> locate finder patterns -> perspective correct -> sample grid -> decode_matrix).
 ```
 
 *(Updated after every phase.)*
