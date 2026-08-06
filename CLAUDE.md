@@ -20,6 +20,11 @@ cargo run --example encode -- "https://example.com" /tmp/out.png
 cargo run --example decode -- /tmp/out.png
 ```
 
+Interactive browser UI (`web/`, a separate `qrcode-wasm` workspace member — see `web/README.md` for full setup):
+```bash
+web/build.sh && cd web && npm install && npm test   # automated in-browser round trip
+```
+
 ## Module map
 
 - `version.rs` — `Version` (1-40, validated) and `EcLevel` newtypes. `EcLevel::table_index()` (spec block-table order L/M/Q/H) is *not* the same as `EcLevel::format_bits()` (the spec's deliberately non-sequential 2-bit format-info code) — conflating them is an easy, silent bug.
@@ -37,6 +42,8 @@ cargo run --example decode -- /tmp/out.png
 - `decode/format_version.rs` — read format-info/version-info directly out of a raw grid at fixed positions, trying both redundant copies.
 - `decode/segments.rs` — the bitstream-to-bytes inverse of `encoder.rs`'s segment writer.
 - `decode/binarize.rs`, `decode/finder.rs`, `decode/perspective.rs`, `decode/alignment.rs` — behind `image-io`: grayscale+Otsu thresholding, 1:1:3:1:1-ratio finder-pattern detection (with vertical cross-verification and clustering), a closed-form projective transform (Heckbert-style unit-square-to-quadrilateral, plus general 3x3 inversion), and local alignment-pattern refinement.
+- `web/wasm-bindings/src/lib.rs` — `wasm-bindgen` wrapper crate (`qrcode-wasm`, a separate workspace member) exposing `encode()`/`decode_rgba()` for the browser UI in `web/`. Every export is a thin call into the functions above — no encode/decode logic is duplicated. `decode_rgba` takes a raw RGBA pixel buffer rather than encoded image bytes so the browser's own `<canvas>` does all file-format decoding, sidestepping any question of whether `image`'s PNG/JPEG codec *parsing* path compiles cleanly to `wasm32-unknown-unknown` (in practice it does — see `docs/MEMORY.md`'s web-UI entry).
+- `web/` — the static interactive test page itself (`index.html`/`style.css`/`app.js`, no framework, no bundler). See `web/README.md` for build/run/test instructions.
 
 ## Known, documented limitations (not bugs)
 
@@ -52,8 +59,8 @@ cargo run --example decode -- /tmp/out.png
 
 ## Conventions
 
-- `edition = "2024"`, single standalone crate, no workspace.
+- `edition = "2024"`. The root `qrcode` package is a standalone, independently publishable crate; it is *also* a Cargo workspace root (`[workspace] members = ["web/wasm-bindings"]`), so `web/wasm-bindings` can depend on it via a path dependency and share one `target/`/`Cargo.lock`. `Cargo.lock` is committed (unlike a typical bare library) because the workspace has a build deliverable (`qrcode-wasm`, compiled to `wasm32-unknown-unknown`) that benefits from reproducible builds; it doesn't affect consumers of the published `qrcode` library, who resolve their own lockfile regardless.
 - Errors are a single `QrError` enum (`error.rs`) with manual `Display`/`Error` impls — no `thiserror`, in keeping with a dependency-light spec implementation. `unwrap()`/`expect()` are avoided in non-test code except where a prior validation step makes failure structurally impossible (documented inline where non-obvious).
-- `image` (PNG/JPEG I/O + decode) is the crate's only dependency, gated behind the default-on `image-io` feature so a caller who only needs `to_matrix()`/SVG/`decode_matrix` can drop it with `--no-default-features`.
+- `image` (PNG/JPEG I/O + decode) is the `qrcode` crate's only dependency, gated behind the default-on `image-io` feature so a caller who only needs `to_matrix()`/SVG/`decode_matrix` can drop it with `--no-default-features`. (`web/wasm-bindings` is a separate package with its own small dependency set — `wasm-bindgen`, `console_error_panic_hook` — that doesn't apply to the main crate.)
 - Tests favor exact spec-vector checks (ISO/IEC 18004 Annex I's worked example), brute-force cross-checks for the segmentation DP, and full encode→decode round trips across the entire version×EC-level grid (160 combinations) over ad hoc unit assertions — these are what actually caught the alignment-pattern bug above and several off-by-one errors during development.
 - Doc comments (`///`) are concentrated on non-obvious algorithms/invariants (the DP's per-mode sub-states, the RS Forney-formula sign convention, the shared zigzag traversal, the alignment-pattern search's light-dark-light rationale) rather than restating what a well-named function already says.

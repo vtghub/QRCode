@@ -1,0 +1,12 @@
+{
+  "name": "qrcode-web-ui-tests",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only tooling for the interactive test UI in web/ -- not needed to use the crate itself.",
+  "scripts": {
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.1"
+  }
+}

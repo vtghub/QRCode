@@ -1,0 +1,23 @@
+[package]
+name = "qrcode-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Path dependency on the root crate: the wasm bindings are a thin wrapper,
+# not a reimplementation. `image-io` (default) is kept on so `decode_rgba`
+# can build an `image::DynamicImage` from a raw pixel buffer the browser
+# already decoded via <canvas> — no PNG/JPEG codec parsing happens on the
+# Rust/WASM side at all, only in-memory buffer construction.
+qrcode = { path = "../.." }
+# Only used here for RgbaImage::from_raw/DynamicImage construction from an
+# already-decoded pixel buffer -- no codec features needed on this edge
+# (qrcode's own image-io feature still pulls in png/jpeg parsing support
+# transitively; this crate just never calls into it).
+image = { version = "0.25", default-features = false }
+wasm-bindgen = "0.2"
+console_error_panic_hook = "0.1"

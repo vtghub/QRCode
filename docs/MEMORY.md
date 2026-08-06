@@ -116,3 +116,19 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Project totals across all 8 phases:** 5 real bugs found and fixed (1 originating in Phase 4 — the alignment-pattern distance formula, only caught 3 phases later in Phase 7; 4 originating in Phase 7 itself — homography normalization, Otsu tie-breaking, and two alignment-pattern search issues). The Phase 4 bug is the headline lesson of the project: round-trip self-consistency tests validate that two sides of a pipeline agree with *each other*, not that either agrees with the spec.
 
 **Next step:** merge `develop` into `main` (final step of the project-level plan).
+
+---
+
+## Feature — Interactive web UI (WASM) (2026-08-06)
+
+**Built:** `web/wasm-bindings` (`qrcode-wasm`, a new Cargo workspace member wrapping the crate for the browser via `wasm-bindgen`) and `web/` (a static, framework-free HTML/CSS/JS page with Encode and Decode tabs). Root `Cargo.toml` gained a `[workspace]` table; `Cargo.lock` is now committed (previously gitignored) since the workspace has a real build deliverable that benefits from reproducibility.
+
+**Key decisions:**
+- `decode_rgba(width, height, pixels)` takes a *raw RGBA pixel buffer*, not encoded image bytes. The browser's `<canvas>.getImageData()` does all file-format decoding (PNG/JPEG/webcam frame) natively, so the WASM side never calls into `image`'s PNG/JPEG *parsing* path at all — only `RgbaImage::from_raw` (in-memory buffer construction). This was a deliberate risk-avoidance choice going in, not a fix for a problem hit during implementation.
+- Verified empirically that it wasn't actually necessary to be this cautious: `cargo build -p qrcode-wasm --target wasm32-unknown-unknown --release` with the full `image-io` feature (pulling in `png`, `zune-jpeg`, `flate2`, `miniz_oxide`) compiled cleanly on the first attempt, no C-toolchain issues. The raw-pixel design is still kept, since it's simpler and avoids compiling unused codec code into the shipped `.wasm` regardless.
+- PNG export needed no Rust-side image encoding either: the frontend rasterizes the already-returned SVG via a `<canvas>` and uses the browser's native `canvas.toBlob('image/png')` — the wasm API surface stays at exactly 2 functions (`encode`, `decode_rgba`).
+- Every wasm export is a thin wrapper calling straight into already-tested crate functions (`QrCode::encode`, `render::svg::to_svg`, `decode::decode_image`) — no encode/decode logic is duplicated in Rust or reimplemented in JS.
+
+**Verification:** a committed Playwright smoke test (`web/tests/smoke.mjs`, dev-only, not wired into CI to keep CI simple — building/clippy-checking the wasm crate is) drives a real Chromium instance through an actual encode → render-to-PNG-in-page → upload-to-Decode-tab → decode round trip. All assertions pass, zero console errors. This is a genuine in-browser, in-WASM check, not a Rust unit test standing in for one.
+
+**Bugs found:** one minor CSS layout bug (the Decode tab inherited the Encode tab's 2-column grid meant for its text-controls/QR-preview split, leaving a large empty gap since Decode only has one column of content) — caught immediately via a screenshot during manual verification, fixed with a `.single-column` grid modifier. No Rust-side bugs; the wasm bindings are thin enough (two functions, no logic) that there was little surface for one.
