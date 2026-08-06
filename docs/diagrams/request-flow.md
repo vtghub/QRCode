@@ -30,6 +30,10 @@ sequenceDiagram
     QrCode-->>Caller: QrCode (version, mask, matrix)
 ```
 
+## Rendering (added Phase 5)
+
+Not diagrammed separately — `render::svg::to_svg`/`render::raster::to_image` are thin, one-shot readers of an already-built `QrCode`'s `is_dark(row, col)` grid (no additional call flow beyond "iterate modules, draw"). See the encode flow above for how that `QrCode` gets built.
+
 ## Decode flows (not yet implemented — land in Phase 6 and Phase 7)
 
 ```mermaid
