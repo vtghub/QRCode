@@ -1,0 +1,118 @@
+# Project Memory
+
+A running, phase-by-phase log of what was built, key decisions, and notable bugs found (and fixed) while building the QR Code encoder/decoder. Appended to once per phase — read top-to-bottom for the project's actual build order and reasoning.
+
+See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan docs), `docs/diagrams/` (architecture, feature map, request flow — updated alongside this log).
+
+---
+
+## Phase 0 — Scaffolding (2026-08-06)
+
+**Built:** `Cargo.toml` (edition 2024, `image` crate behind a default-on `image-io` feature), `.gitignore`, `.github/workflows/ci.yml` (fmt + clippy + build/test for both feature configurations).
+
+**Key decision:** Keep the crate dependency-light by design — `image` is the *only* external dependency, and it's optional. This was chosen upfront (not retrofitted) so every later phase would default to hand-rolling spec logic (GF(256), Reed–Solomon, bitstream, geometry) rather than reaching for a crate, matching the goal of a genuinely from-scratch spec implementation.
+
+**Bugs found:** none (no logic yet).
+
+---
+
+## Phase 1 — Core math + spec tables (2026-08-06)
+
+**Built:** `error.rs` (`QrError` enum), `version.rs` (`Version`/`EcLevel`), `gf256.rs` (GF(2^8) `exp`/`log`/`mul`/`div`/`inv`), `reed_solomon.rs` (`encode` + `correct`), `tables.rs` (spec constant tables + format/version BCH).
+
+**Key decisions:**
+- Spec block tables (`ECC_CODEWORDS_PER_BLOCK`, `NUM_ERROR_CORRECTION_BLOCKS`) were cross-checked against an independently verified reference and against ISO/IEC 18004 Annex I's worked example before trusting them — transcribing a 40-version × 4-level table from memory carries real risk of a silent error, so every entry is validated by a self-consistency test (`ec * blocks + data == total_codewords` for all 160 combinations) plus exact known-answer checks for version 1 (all 4 levels) and version 40-L's well-known 2953-byte capacity.
+- `reed_solomon::correct` treats "more errors than the block can correct" as a hard error (`ReedSolomonUncorrectable`) rather than ever returning a plausible-looking wrong codeword — it re-verifies syndromes are all-zero after correction before accepting.
+- `EcLevel::table_index()` vs `EcLevel::format_bits()` were kept as two distinct methods on purpose: the spec orders the block-structure tables L/M/Q/H but assigns the 2-bit format-info code non-sequentially (`L=01, M=00, Q=11, H=10`) — a single shared mapping would silently corrupt one or the other.
+
+**Bugs found:** none in this phase's own logic (the `tables.rs` transcription was validated correct against the reference on first pass — see Phase 1's plan doc for the verification method used).
+
+---
+
+## Phase 2 — Bitstream + optimal segmentation (2026-08-06)
+
+**Built:** `bitstream.rs` (`BitWriter`/`BitReader`, MSB-first), `segment.rs` (`Mode` enum + the optimal-segmentation DP).
+
+**Key decision:** The DP tracks 7 "channels" (Byte, Kanji, 3 Numeric sub-states, 2 Alphanumeric sub-states) rather than just 4 (one per mode), because the marginal bit cost of the next numeric/alphanumeric character depends on its position within the current packing group (digits: 4,3,3,4,3,3,... bits; alphanumeric: 6,5,6,5,... bits) — a 4-state DP would either double-count header costs or get the marginal cost wrong at group boundaries. This was verified, not just reasoned about: a brute-force cross-check over every mode-segmentation of exhaustive short test strings confirmed the DP's answer is optimal, not merely plausible.
+
+**Milestone:** this is the first phase where the crate builds standalone — `tables.rs`'s dependency on `segment::Mode` (declared in Phase 1, unresolved until now) is satisfied. 25 tests pass.
+
+**Bugs found:** none.
+
+---
+
+## Phase 3 — Encoder pipeline (2026-08-06)
+
+**Built:** `encoder.rs` — version auto-selection, bitstream packing per mode, terminator/padding, RS block splitting, interleaving.
+
+**Key decisions:**
+- Version selection is a single increasing scan (not a fixed-point loop): because char-count-indicator ranges are monotonic in version, the segmentation DP only needs re-running when the scan crosses into a new range, and by the time the scan reaches the winning version its cached DP result is already correct for that version's range — no separate re-check needed.
+- `block_data_lengths` (the per-block data-codeword split) is exposed `pub(crate)` specifically so the decoder can mirror the identical split when de-interleaving in Phase 6 — the two directions must never independently compute this and drift apart.
+
+**Bugs found:** none. Verification here (near-capacity encode across all 160 version×level combinations) was the first test to exercise the full spec block table end-to-end, not just the small versions Annex I's worked example covers — it passed clean, giving strong confidence in Phase 1's table transcription.
+
+---
+
+## Phase 4 — Matrix construction + masking (2026-08-06)
+
+**Built:** `matrix.rs` (function patterns + shared zigzag `data_module_positions`), `mask.rs` (8 mask formulas + 4 penalty rules + best-of-8 selection), `qrcode.rs` (public `QrCode`). First phase with a complete, callable encode API — `QrCode::encode(b"...", EcLevel::Medium)` produces a real 21x21 v1 matrix end-to-end.
+
+**Key decision:** `data_module_positions` is deliberately the *only* place the zigzag data-placement order is defined, called by both the encoder's writer and (from Phase 6) the decoder's reader — a shared traversal instead of two independently-written ones that could silently drift apart.
+
+**Bug found and fixed:** `draw_alignment_pattern` reused the finder pattern's 0-indexed-range distance formula (`d.min(6-d)`) on the alignment pattern's *signed*, centered `-2..=2` range, where the correct formula is `2 - d.abs()`. This rendered every alignment pattern as a solid dark block instead of the correct concentric-ring pattern. It passed every test *in this phase* — round-trip self-consistency tests can't catch it, because both the encoder's writer and (later) the decoder's reader independently reconstruct the same *wrong* `is_function` layout from the version number and never visually re-derive the correct shape; they agree with each other, just not with the spec. It was only caught in Phase 7, once the image decoder's alignment-pattern *search* needed the real ring shape to find anything against a rendered image. Worth remembering for future work: structural round-trip tests validate self-consistency, not spec conformance.
+
+---
+
+## Phase 5 — Rendering: SVG + PNG (2026-08-06)
+
+**Built:** `render/svg.rs` (zero-dependency), `render/raster.rs` (behind `image-io`), `render/mod.rs`.
+
+**Key decision:** Kept the `image` crate as the *only* dependency and made sure it's provably optional — `cargo test --no-default-features` was run alongside the default build from this phase onward specifically to catch any accidental leakage of the feature gate (e.g. an un-gated `use image::...` that would break the minimal build). Both configurations passed clean (44 vs. 42 tests, the 2-test difference being exactly the raster-only tests compiled out).
+
+**Bugs found:** none.
+
+---
+
+## Phase 6 — Decode fast path (2026-08-06)
+
+**Built:** `decode/format_version.rs` (format info read-back), `decode/segments.rs` (bitstream-to-bytes), `decode/mod.rs`'s `decode_matrix` (the fast path — no image geometry, just a known-good grid).
+
+**Key decision:** `decode_matrix` determines version directly from grid *size* (`17 + 4v`), not by reading version-info bits — for an already-sampled grid the size is authoritative and free, so there's no reason to pay for a BCH read the caller doesn't need. (Version-info reading is added in Phase 7 purely as a cross-check for the image path, where geometric estimation can be off by one version step.)
+
+**Milestone — the project's strongest correctness signal:** `round_trips_across_every_version_and_level` runs a full `encode -> to_matrix() -> decode_matrix()` round trip across all 40 versions x 4 EC levels. This is what actually validates the entire pipeline end-to-end (segmentation, RS split/interleave, matrix placement, mask selection, and their exact decode-side inverses all have to agree) — passing here is much stronger evidence of correctness than any single unit test, and it passed clean on the first attempt built on the already-tested Phase 1-5 primitives.
+
+**Bugs found:** none in this phase's own logic — but this is the phase whose tests would have caught Phase 4's alignment-pattern bug had it affected data correctness (it didn't, since both directions shared the same wrong `is_function` layout consistently; see Phase 4's entry).
+
+---
+
+## Phase 7 — Image decode (2026-08-06)
+
+**Built:** `decode/binarize.rs` (grayscale + Otsu threshold), `decode/finder.rs` (1:1:3:1:1 finder-pattern scan + clustering + ordering), `decode/perspective.rs` (closed-form projective transform + 3x3 inversion), `decode/alignment.rs` (alignment-pattern refinement), and `decode_image`/`decode_file`/`decode_bytes` in `decode/mod.rs`. The hardest phase — and the one that found the most real bugs, several of them pre-existing from earlier phases that self-consistency tests structurally couldn't catch.
+
+**Key decisions:**
+- The 4th homography correspondence point (beyond the 3 finder centers) is the refined alignment-pattern center for versions >= 2, or a parallelogram-law estimate (`BR ~= TR + BL - TL`) for version 1 (which has no alignment pattern) — an intentional, documented accuracy tradeoff: version 1 only handles pure-affine distortion correctly, not genuine perspective skew.
+- Alignment-pattern detection matches only the *inner* light-dark-light triple, not all 5 rings — the outer border merging with adjacent data modules broke a stricter check (see bugs below).
+- Version >= 7 gets a version-info cross-check (`read_version_info`) against the geometric size estimate, since photo geometry can plausibly be off by one version step in a way an already-known-good grid (Phase 6) never is.
+
+**Bugs found and fixed (this phase found more real bugs than all previous phases combined — expected, since it's the first phase to touch real geometry/image noise rather than exact synthetic data):**
+1. `build_transform`'s final transform composition divided already-correct image-space pixel coordinates by `size` a second time — leftover from an earlier incorrect derivation. Caught immediately by the first image-decode test (garbage sample positions -> `FormatInfoUnrecoverable`, not a subtle wrong answer).
+2. Alignment-pattern search tolerance was self-relative (derived from the candidate window's own average) instead of anchored to the already-known `module_size` — far too permissive against effectively-random surrounding data modules.
+3. Alignment-pattern search originally required all 5 rings to be isolated, correctly-sized runs; the outer border routinely merges with adjacent data modules into one oversized run. Redesigned around the inner 3 runs only.
+4. Otsu threshold tie-breaking picked the first threshold achieving max between-class variance, which for a real bimodal histogram (a gap between clusters) lands right at the edge of one cluster instead of the middle of the gap — fixed to return the midpoint of the two class means.
+5. **Phase 4's `draw_alignment_pattern` distance-formula bug** (signed vs. unsigned range) was finally caught here — see Phase 4's entry above. This is the clearest illustration in the whole project of why round-trip self-consistency tests aren't sufficient on their own: it took a consumer that visually re-derives the *correct* spec shape (the image decoder's pattern search) to expose a bug both sides of the encode/decode pipeline had silently agreed on.
+
+**Takeaway carried into the rest of the project:** structural/round-trip tests prove internal consistency; only a test that independently re-derives the spec's actual expected shape (a known-answer test, or — as it turned out — a real consumer like the image decoder) proves spec conformance.
+
+---
+
+## Phase 8 — Polish (2026-08-06)
+
+**Built:** `CLAUDE.md` (module map, documented limitations, the alignment-pattern bug retrospective, conventions), `README.md` (pitch, architecture, installation, usage), `examples/encode.rs` + `examples/decode.rs` (CLI smoke tests, both degrade gracefully under `--no-default-features`).
+
+**Key decision:** No source changes beyond dropping the crate doc comment's phase-progress note — by this point the implementation has been complete and fully tested since Phase 7; this phase is purely making the finished project legible to the next reader (human or AI).
+
+**Final verification (release gate):** `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean in both feature configurations; `cargo test --all-targets` — 60 passed (default), 47 passed (`--no-default-features`); manual end-to-end smoke test via the CLI examples (`encode` then `decode`) recovers the exact original text through a real PNG round trip.
+
+**Project totals across all 8 phases:** 5 real bugs found and fixed (1 originating in Phase 4 — the alignment-pattern distance formula, only caught 3 phases later in Phase 7; 4 originating in Phase 7 itself — homography normalization, Otsu tie-breaking, and two alignment-pattern search issues). The Phase 4 bug is the headline lesson of the project: round-trip self-consistency tests validate that two sides of a pipeline agree with *each other*, not that either agrees with the spec.
+
+**Next step:** merge `develop` into `main` (final step of the project-level plan).
