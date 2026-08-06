@@ -2,16 +2,18 @@
 
 Maps user-facing features to the modules that implement them, grown incrementally as each phase lands.
 
-## Current state: after Phase 1 (core math + tables)
+## Current state: after Phase 2 (bitstream + segmentation)
 
-No end-user-facing features exist yet — Phase 1 built internal primitives every later feature depends on.
+No end-user-facing features exist yet — Phases 1-2 built internal primitives every later feature depends on.
 
 ```mermaid
 graph LR
-    subgraph "Internal primitives (Phase 1)"
-        gf256["gf256.rs"]
-        rs["reed_solomon.rs"]
-        tables["tables.rs"]
+    subgraph "Internal primitives"
+        gf256["gf256.rs (P1)"]
+        rs["reed_solomon.rs (P1)"]
+        tables["tables.rs (P1)"]
+        bitstream["bitstream.rs (P2)"]
+        segment["segment.rs (P2)"]
     end
 
     subgraph "Planned features (not yet implemented)"
@@ -24,6 +26,8 @@ graph LR
 
     encode -.->|will use| tables
     encode -.->|will use| rs
+    encode -.->|will use| segment
+    encode -.->|will use| bitstream
     decodeMatrix -.->|will use| rs
     decodeImage -.->|will use| rs
 ```
