@@ -3,10 +3,9 @@
 //! See `README.md` for the pitch and `CLAUDE.md` for the module map and
 //! implementation conventions.
 //!
-//! Phase 4 of 8: adds `matrix.rs` (function-pattern placement + the shared
-//! zigzag data traversal), `mask.rs` (best-of-8 mask selection), and
-//! `qrcode.rs`'s public `QrCode` — the first phase with a complete,
-//! callable encode API (`QrCode::encode`).
+//! Phase 5 of 8: adds `render::svg` (zero-dependency) and `render::raster`
+//! (behind the `image-io` feature) — turning an encoded `QrCode` into
+//! actual SVG/PNG output.
 
 mod bitstream;
 mod encoder;
@@ -16,6 +15,7 @@ mod mask;
 mod matrix;
 mod qrcode;
 mod reed_solomon;
+pub mod render;
 mod segment;
 mod tables;
 pub mod version;

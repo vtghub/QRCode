@@ -2,7 +2,7 @@
 
 Component/dependency diagram of the crate's modules, grown incrementally as each phase lands (mirrors `CLAUDE.md`'s module map). Arrows point from a module to the modules it depends on.
 
-## Current state: after Phase 4 (matrix construction + masking)
+## Current state: after Phase 5 (rendering)
 
 ```mermaid
 graph TD
@@ -17,6 +17,8 @@ graph TD
     matrix["matrix.rs\nfunction patterns +\nshared zigzag traversal"]
     mask["mask.rs\n8 masks + 4 penalty rules"]
     qrcode["qrcode.rs\npublic QrCode"]
+    svg["render/svg.rs\n(no dependency)"]
+    raster["render/raster.rs\n(image-io feature)"]
 
     reed_solomon --> gf256
     reed_solomon --> error
@@ -34,12 +36,13 @@ graph TD
     qrcode --> matrix
     qrcode --> mask
     qrcode --> tables
+    svg --> qrcode
+    raster --> qrcode
+    raster -.->|external crate| image[("image\n(PNG/JPEG I/O)")]
 
-    style matrix fill:#dfd,stroke:#4a4
-    style mask fill:#dfd,stroke:#4a4
-    style qrcode fill:#dfd,stroke:#4a4
+    style svg fill:#dfd,stroke:#4a4
+    style raster fill:#dfd,stroke:#4a4
+    style image fill:#eee,stroke:#999
 ```
-
-*Milestone: `qrcode.rs`'s `QrCode` is this crate's first public API surface.*
 
 *(Updated after every phase — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*

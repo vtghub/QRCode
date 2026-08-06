@@ -2,9 +2,7 @@
 
 Maps user-facing features to the modules that implement them, grown incrementally as each phase lands.
 
-## Current state: after Phase 4 (matrix construction + masking)
-
-First real feature: encoding to a raw matrix. Rendering (SVG/PNG) and decoding still don't exist.
+## Current state: after Phase 5 (rendering)
 
 ```mermaid
 graph LR
@@ -21,11 +19,11 @@ graph LR
 
     subgraph "Live features"
         encode["QrCode::encode()\n-> matrix"]
+        svgFeat["render::svg::to_svg()"]
+        pngFeat["render::raster::save_png()\n(image-io feature)"]
     end
 
     subgraph "Planned features (not yet implemented)"
-        svg["Render to SVG"]
-        png["Render to PNG"]
         decodeMatrix["Decode from a known-good grid"]
         decodeImage["Decode from a real photo"]
     end
@@ -39,8 +37,11 @@ graph LR
     encoderMod --> bitstream
     matrixMod --> tables
     maskMod --> matrixMod
+    svgFeat --> encode
+    pngFeat --> encode
 
-    style encode fill:#dfd,stroke:#4a4
+    style svgFeat fill:#dfd,stroke:#4a4
+    style pngFeat fill:#dfd,stroke:#4a4
 ```
 
 *(Updated after every phase to link each feature to its implementing module(s).)*

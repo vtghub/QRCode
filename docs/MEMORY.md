@@ -60,3 +60,13 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Key decision:** `data_module_positions` is deliberately the *only* place the zigzag data-placement order is defined, called by both the encoder's writer and (from Phase 6) the decoder's reader — a shared traversal instead of two independently-written ones that could silently drift apart.
 
 **Bug found and fixed:** `draw_alignment_pattern` reused the finder pattern's 0-indexed-range distance formula (`d.min(6-d)`) on the alignment pattern's *signed*, centered `-2..=2` range, where the correct formula is `2 - d.abs()`. This rendered every alignment pattern as a solid dark block instead of the correct concentric-ring pattern. It passed every test *in this phase* — round-trip self-consistency tests can't catch it, because both the encoder's writer and (later) the decoder's reader independently reconstruct the same *wrong* `is_function` layout from the version number and never visually re-derive the correct shape; they agree with each other, just not with the spec. It was only caught in Phase 7, once the image decoder's alignment-pattern *search* needed the real ring shape to find anything against a rendered image. Worth remembering for future work: structural round-trip tests validate self-consistency, not spec conformance.
+
+---
+
+## Phase 5 — Rendering: SVG + PNG (2026-08-06)
+
+**Built:** `render/svg.rs` (zero-dependency), `render/raster.rs` (behind `image-io`), `render/mod.rs`.
+
+**Key decision:** Kept the `image` crate as the *only* dependency and made sure it's provably optional — `cargo test --no-default-features` was run alongside the default build from this phase onward specifically to catch any accidental leakage of the feature gate (e.g. an un-gated `use image::...` that would break the minimal build). Both configurations passed clean (44 vs. 42 tests, the 2-test difference being exactly the raster-only tests compiled out).
+
+**Bugs found:** none.
