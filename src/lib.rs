@@ -3,11 +3,13 @@
 //! See `README.md` for the pitch and `CLAUDE.md` for the module map and
 //! implementation conventions.
 //!
-//! Phase 2 of 8: adds the bit-level writer/reader and the optimal
-//! segmentation DP. As of this phase the crate builds standalone (no
-//! public encode/decode API yet — that lands in Phase 3+).
+//! Phase 3 of 8: adds `encoder.rs`, tying segmentation + bitstream +
+//! Reed-Solomon + tables together into the interleaved data-bit sequence a
+//! QR matrix is built from. Still no public encode API — that's Phase 4's
+//! `QrCode`.
 
 mod bitstream;
+mod encoder;
 pub mod error;
 mod gf256;
 mod reed_solomon;
