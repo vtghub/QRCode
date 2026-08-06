@@ -246,6 +246,17 @@ details.trace summary {
   margin: 0.35rem 0 0;
 }
 
+.trace-note.explain {
+  color: var(--fg);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.mode-badge[title] {
+  cursor: help;
+}
+
 .segment-list {
   list-style: none;
   margin: 0;
