@@ -93,4 +93,33 @@ sequenceDiagram
 
 `decode_file`/`decode_bytes` are thin wrappers: load the image via the `image` crate, then call `decode_image`.
 
-*(Updated after every phase.)*
+## Browser round trip (added: interactive web UI feature)
+
+Not a new algorithm — this reuses the encode flow and the `decode_image` flow above verbatim, just called from the browser instead of Rust. The only new step is where file-format decoding happens: natively in the browser via `<canvas>`, not in Rust/WASM.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant JS as app.js
+    participant Wasm as qrcode-wasm (WASM)
+    participant Core as qrcode crate
+
+    Note over User,JS: Encode tab
+    User->>JS: types text, picks EC level
+    JS->>Wasm: encode(text, level)
+    Wasm->>Core: QrCode::encode() + render::svg::to_svg()
+    Core-->>Wasm: SVG string + version/size/mask
+    Wasm-->>JS: EncodeResult
+    JS-->>User: live SVG preview + metadata
+
+    Note over User,JS: Decode tab (file upload or webcam capture)
+    User->>JS: drops/picks an image, or captures a webcam frame
+    JS->>JS: draw to &lt;canvas&gt;, ctx.getImageData() [browser decodes the file format]
+    JS->>Wasm: decode_rgba(width, height, pixels)
+    Wasm->>Core: RgbaImage::from_raw() -> decode::decode_image()
+    Core-->>Wasm: DecodedQr
+    Wasm-->>JS: DecodeResult
+    JS-->>User: decoded text + version/level/mask
+```
+
+*(Updated after every phase/feature.)*

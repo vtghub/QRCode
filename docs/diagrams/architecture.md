@@ -73,6 +73,24 @@ graph TD
     style alignment fill:#dfd,stroke:#4a4
 ```
 
-*This is the last phase to add source modules — Phase 8 (polish) adds only documentation/examples, no new modules.*
+*Phase 8 (polish) added only documentation/examples, no new modules — unchanged from this diagram. The next addition was the web UI feature, below.*
 
-*(Updated after every phase — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*
+## Feature: Interactive web UI (WASM)
+
+A new Cargo workspace member wraps the crate for the browser; the diagram above (everything through Phase 8) is otherwise unchanged — `web/wasm-bindings` depends on the existing crate exactly as any other consumer would, via its public API.
+
+```mermaid
+graph TD
+    qrcodeCrate["qrcode crate\n(everything in the diagram above)"]
+    wasmBindings["web/wasm-bindings/src/lib.rs\nqrcode-wasm: encode(), decode_rgba()"]
+    webUi["web/ (index.html, style.css, app.js)\nstatic, no framework/bundler"]
+
+    wasmBindings -->|path dependency| qrcodeCrate
+    wasmBindings -.->|external crate, direct dep\nfor RgbaImage::from_raw only| image2[("image\n(buffer construction, no codec calls)")]
+    webUi -->|wasm-bindgen JS glue| wasmBindings
+
+    style wasmBindings fill:#dfd,stroke:#4a4
+    style webUi fill:#dfd,stroke:#4a4
+```
+
+*(Updated after every phase/feature — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*
