@@ -2,9 +2,9 @@
 
 Maps user-facing features to the modules that implement them, grown incrementally as each phase lands.
 
-## Current state: after Phase 2 (bitstream + segmentation)
+## Current state: after Phase 3 (encoder pipeline)
 
-No end-user-facing features exist yet — Phases 1-2 built internal primitives every later feature depends on.
+No end-user-facing features exist yet — `encoder.rs` produces the raw interleaved data-bit sequence, but there's no public `QrCode` type until Phase 4.
 
 ```mermaid
 graph LR
@@ -14,6 +14,7 @@ graph LR
         tables["tables.rs (P1)"]
         bitstream["bitstream.rs (P2)"]
         segment["segment.rs (P2)"]
+        encoderMod["encoder.rs (P3)"]
     end
 
     subgraph "Planned features (not yet implemented)"
@@ -24,10 +25,11 @@ graph LR
         decodeImage["Decode from a real photo"]
     end
 
-    encode -.->|will use| tables
-    encode -.->|will use| rs
-    encode -.->|will use| segment
-    encode -.->|will use| bitstream
+    encode -.->|will use| encoderMod
+    encoderMod --> tables
+    encoderMod --> rs
+    encoderMod --> segment
+    encoderMod --> bitstream
     decodeMatrix -.->|will use| rs
     decodeImage -.->|will use| rs
 ```

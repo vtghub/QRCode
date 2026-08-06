@@ -38,3 +38,15 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Milestone:** this is the first phase where the crate builds standalone — `tables.rs`'s dependency on `segment::Mode` (declared in Phase 1, unresolved until now) is satisfied. 25 tests pass.
 
 **Bugs found:** none.
+
+---
+
+## Phase 3 — Encoder pipeline (2026-08-06)
+
+**Built:** `encoder.rs` — version auto-selection, bitstream packing per mode, terminator/padding, RS block splitting, interleaving.
+
+**Key decisions:**
+- Version selection is a single increasing scan (not a fixed-point loop): because char-count-indicator ranges are monotonic in version, the segmentation DP only needs re-running when the scan crosses into a new range, and by the time the scan reaches the winning version its cached DP result is already correct for that version's range — no separate re-check needed.
+- `block_data_lengths` (the per-block data-codeword split) is exposed `pub(crate)` specifically so the decoder can mirror the identical split when de-interleaving in Phase 6 — the two directions must never independently compute this and drift apart.
+
+**Bugs found:** none. Verification here (near-capacity encode across all 160 version×level combinations) was the first test to exercise the full spec block table end-to-end, not just the small versions Annex I's worked example covers — it passed clean, giving strong confidence in Phase 1's table transcription.

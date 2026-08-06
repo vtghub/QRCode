@@ -2,7 +2,7 @@
 
 Component/dependency diagram of the crate's modules, grown incrementally as each phase lands (mirrors `CLAUDE.md`'s module map). Arrows point from a module to the modules it depends on.
 
-## Current state: after Phase 2 (bitstream + segmentation)
+## Current state: after Phase 3 (encoder pipeline)
 
 ```mermaid
 graph TD
@@ -13,16 +13,19 @@ graph TD
     tables["tables.rs\nspec constants + BCH"]
     bitstream["bitstream.rs\nBitWriter/BitReader"]
     segment["segment.rs\nMode + segmentation DP"]
+    encoder["encoder.rs\nversion select, pack,\npad, RS blocks, interleave"]
 
     reed_solomon --> gf256
     reed_solomon --> error
     tables --> version
     tables --> segment
+    encoder --> segment
+    encoder --> bitstream
+    encoder --> tables
+    encoder --> reed_solomon
+    encoder --> version
 
-    style bitstream fill:#dfd,stroke:#4a4
-    style segment fill:#dfd,stroke:#4a4
+    style encoder fill:#dfd,stroke:#4a4
 ```
-
-*Milestone: the crate builds standalone as of this phase (green nodes = added this phase; `tables.rs`'s dependency on `segment::Mode` is now satisfied).*
 
 *(Updated after every phase — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*
