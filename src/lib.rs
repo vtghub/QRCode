@@ -3,13 +3,15 @@
 //! See `README.md` for the pitch and `CLAUDE.md` for the module map and
 //! implementation conventions.
 //!
-//! Phase 1 of 8: core GF(256)/Reed-Solomon math and spec constant tables.
-//! `tables.rs` references `segment::Mode`, added in Phase 2 — this crate
-//! does not build standalone until then (see `docs/plans/phase-1-*.md`).
+//! Phase 2 of 8: adds the bit-level writer/reader and the optimal
+//! segmentation DP. As of this phase the crate builds standalone (no
+//! public encode/decode API yet — that lands in Phase 3+).
 
+mod bitstream;
 pub mod error;
 mod gf256;
 mod reed_solomon;
+mod segment;
 mod tables;
 pub mod version;
 

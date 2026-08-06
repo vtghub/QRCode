@@ -26,3 +26,15 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 - `EcLevel::table_index()` vs `EcLevel::format_bits()` were kept as two distinct methods on purpose: the spec orders the block-structure tables L/M/Q/H but assigns the 2-bit format-info code non-sequentially (`L=01, M=00, Q=11, H=10`) — a single shared mapping would silently corrupt one or the other.
 
 **Bugs found:** none in this phase's own logic (the `tables.rs` transcription was validated correct against the reference on first pass — see Phase 1's plan doc for the verification method used).
+
+---
+
+## Phase 2 — Bitstream + optimal segmentation (2026-08-06)
+
+**Built:** `bitstream.rs` (`BitWriter`/`BitReader`, MSB-first), `segment.rs` (`Mode` enum + the optimal-segmentation DP).
+
+**Key decision:** The DP tracks 7 "channels" (Byte, Kanji, 3 Numeric sub-states, 2 Alphanumeric sub-states) rather than just 4 (one per mode), because the marginal bit cost of the next numeric/alphanumeric character depends on its position within the current packing group (digits: 4,3,3,4,3,3,... bits; alphanumeric: 6,5,6,5,... bits) — a 4-state DP would either double-count header costs or get the marginal cost wrong at group boundaries. This was verified, not just reasoned about: a brute-force cross-check over every mode-segmentation of exhaustive short test strings confirmed the DP's answer is optimal, not merely plausible.
+
+**Milestone:** this is the first phase where the crate builds standalone — `tables.rs`'s dependency on `segment::Mode` (declared in Phase 1, unresolved until now) is satisfied. 25 tests pass.
+
+**Bugs found:** none.
