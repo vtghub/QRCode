@@ -2,7 +2,9 @@
 
 Maps user-facing features to the modules that implement them, grown incrementally as each phase lands.
 
-## Current state: after Phase 7 (image decode) — all features complete
+## Final state: after Phase 8 (polish) — project complete
+
+Unchanged from Phase 7 (Phase 8 added only `CLAUDE.md`/`README.md`/examples, no new features).
 
 ```mermaid
 graph LR

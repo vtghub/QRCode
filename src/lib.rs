@@ -2,10 +2,6 @@
 //!
 //! See `README.md` for the pitch and `CLAUDE.md` for the module map and
 //! implementation conventions.
-//!
-//! Phase 6 of 8: adds `decode::decode_matrix` — the decode fast path for an
-//! already-sampled grid (e.g. `QrCode::to_matrix()`'s own output). Image
-//! decoding (`decode_image`/`decode_file`/`decode_bytes`) lands in Phase 7.
 
 mod bitstream;
 pub mod decode;

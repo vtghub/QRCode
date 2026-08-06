@@ -1,6 +1,6 @@
 # Request Flow Diagrams
 
-Sequence diagrams for the crate's main call flows, added once each flow exists end-to-end (encode: Phase 4; `decode_matrix`: Phase 6; `decode_image`: Phase 7).
+Sequence diagrams for the crate's main call flows, added once each flow exists end-to-end (encode: Phase 4; `decode_matrix`: Phase 6; `decode_image`: Phase 7). Complete as of Phase 8 — no further flows are planned.
 
 ## Encode flow (added Phase 4)
 

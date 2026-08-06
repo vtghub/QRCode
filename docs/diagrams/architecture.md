@@ -2,7 +2,9 @@
 
 Component/dependency diagram of the crate's modules, grown incrementally as each phase lands (mirrors `CLAUDE.md`'s module map). Arrows point from a module to the modules it depends on.
 
-## Current state: after Phase 7 (image decode)
+## Final state: after Phase 8 (polish) — project complete
+
+No source modules changed in Phase 8 (documentation/examples only) — this diagram is unchanged from Phase 7's state below.
 
 ```mermaid
 graph TD
