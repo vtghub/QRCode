@@ -2,9 +2,9 @@
 
 Sequence diagrams for the crate's main call flows, added once each flow exists end-to-end (encode: Phase 4; `decode_matrix`: Phase 6; `decode_image`: Phase 7).
 
-## Current state: after Phase 0 (scaffolding)
+## Current state: after Phase 1 (core math + tables)
 
-No call flows exist yet.
+No call flows exist yet — Phase 1 built internal primitives (`gf256`, `reed_solomon`, `tables`) with no public entry point. The first flow (encode) lands in Phase 4.
 
 ```mermaid
 sequenceDiagram

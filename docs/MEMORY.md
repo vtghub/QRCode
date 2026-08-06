@@ -13,3 +13,16 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Key decision:** Keep the crate dependency-light by design — `image` is the *only* external dependency, and it's optional. This was chosen upfront (not retrofitted) so every later phase would default to hand-rolling spec logic (GF(256), Reed–Solomon, bitstream, geometry) rather than reaching for a crate, matching the goal of a genuinely from-scratch spec implementation.
 
 **Bugs found:** none (no logic yet).
+
+---
+
+## Phase 1 — Core math + spec tables (2026-08-06)
+
+**Built:** `error.rs` (`QrError` enum), `version.rs` (`Version`/`EcLevel`), `gf256.rs` (GF(2^8) `exp`/`log`/`mul`/`div`/`inv`), `reed_solomon.rs` (`encode` + `correct`), `tables.rs` (spec constant tables + format/version BCH).
+
+**Key decisions:**
+- Spec block tables (`ECC_CODEWORDS_PER_BLOCK`, `NUM_ERROR_CORRECTION_BLOCKS`) were cross-checked against an independently verified reference and against ISO/IEC 18004 Annex I's worked example before trusting them — transcribing a 40-version × 4-level table from memory carries real risk of a silent error, so every entry is validated by a self-consistency test (`ec * blocks + data == total_codewords` for all 160 combinations) plus exact known-answer checks for version 1 (all 4 levels) and version 40-L's well-known 2953-byte capacity.
+- `reed_solomon::correct` treats "more errors than the block can correct" as a hard error (`ReedSolomonUncorrectable`) rather than ever returning a plausible-looking wrong codeword — it re-verifies syndromes are all-zero after correction before accepting.
+- `EcLevel::table_index()` vs `EcLevel::format_bits()` were kept as two distinct methods on purpose: the spec orders the block-structure tables L/M/Q/H but assigns the 2-bit format-info code non-sequentially (`L=01, M=00, Q=11, H=10`) — a single shared mapping would silently corrupt one or the other.
+
+**Bugs found:** none in this phase's own logic (the `tables.rs` transcription was validated correct against the reference on first pass — see Phase 1's plan doc for the verification method used).
