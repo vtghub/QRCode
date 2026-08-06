@@ -58,6 +58,33 @@ graph LR
     style decodeImage fill:#dfd,stroke:#4a4
 ```
 
-*All 5 planned features are now implemented. Phase 8 adds documentation and examples, not new features.*
+*All 5 planned library features are implemented as of Phase 8 (documentation/examples only, no new features).*
 
-*(Updated after every phase to link each feature to its implementing module(s).)*
+## Feature: Interactive web UI (WASM)
+
+A new *user-facing* feature — not a library API — that exercises `encode`/`decode_image` through a browser page instead of Rust code:
+
+```mermaid
+graph LR
+    encode["QrCode::encode()"]
+    decodeImage["decode_image()"]
+
+    subgraph "New: browser UI"
+        wasmEncode["qrcode-wasm::encode()"]
+        wasmDecode["qrcode-wasm::decode_rgba()"]
+        webPage["web/ Encode tab"]
+        webPageDecode["web/ Decode tab\n(file upload or webcam)"]
+    end
+
+    wasmEncode --> encode
+    wasmDecode --> decodeImage
+    webPage --> wasmEncode
+    webPageDecode --> wasmDecode
+
+    style wasmEncode fill:#dfd,stroke:#4a4
+    style wasmDecode fill:#dfd,stroke:#4a4
+    style webPage fill:#dfd,stroke:#4a4
+    style webPageDecode fill:#dfd,stroke:#4a4
+```
+
+*(Updated after every phase/feature to link each feature to its implementing module(s).)*

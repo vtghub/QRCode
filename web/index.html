@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QRCode — interactive test</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2214%22/><rect x=%2214%22 y=%2214%22 width=%2228%22 height=%2228%22 fill=%22white%22/><rect x=%2258%22 y=%2214%22 width=%2228%22 height=%2228%22 fill=%22white%22/><rect x=%2214%22 y=%2258%22 width=%2228%22 height=%2228%22 fill=%22white%22/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>QRCode</h1>
+  <p>
+    Interactive test UI for the <code>qrcode</code> Rust crate
+    (<a href="https://github.com/vtghub/QRCode">vtghub/QRCode</a>, ISO/IEC 18004) —
+    running in your browser via WebAssembly, calling the exact same
+    encode/decode code <code>cargo test</code> exercises.
+  </p>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="encode" type="button">Encode</button>
+  <button class="tab-btn" data-tab="decode" type="button">Decode</button>
+</nav>
+
+<main>
+  <section id="tab-encode" class="tab-panel active">
+    <div class="panel-grid">
+      <div class="controls">
+        <label for="encode-text">Text</label>
+        <textarea id="encode-text" rows="4" placeholder="Type something&hellip;">https://example.com</textarea>
+
+        <label for="encode-level">Error correction level</label>
+        <select id="encode-level">
+          <option value="L">L — recovers ~7% damage</option>
+          <option value="M" selected>M — recovers ~15% damage</option>
+          <option value="Q">Q — recovers ~25% damage</option>
+          <option value="H">H — recovers ~30% damage</option>
+        </select>
+
+        <div id="encode-error" class="error" hidden></div>
+        <div id="encode-meta" class="meta" hidden></div>
+
+        <div class="button-row">
+          <button id="download-svg" type="button" disabled>Download SVG</button>
+          <button id="download-png" type="button" disabled>Download PNG</button>
+        </div>
+      </div>
+
+      <div class="preview">
+        <div id="qr-preview" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-decode" class="tab-panel">
+    <div class="panel-grid single-column">
+      <div class="controls">
+        <div id="drop-zone" tabindex="0">
+          <p>Drag &amp; drop an image here, or pick a file:</p>
+          <input type="file" id="file-input" accept="image/*">
+        </div>
+
+        <div class="webcam-controls">
+          <button id="webcam-toggle" type="button">Use webcam</button>
+          <button id="webcam-capture" type="button" hidden>Capture &amp; decode</button>
+          <button id="webcam-stop" type="button" hidden>Stop webcam</button>
+        </div>
+        <video id="webcam-video" autoplay playsinline muted hidden></video>
+
+        <div id="decode-error" class="error" hidden></div>
+        <div id="decode-result" class="meta" hidden></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>
+    No server involved — everything above runs client-side in WebAssembly.
+    See <code>web/wasm-bindings/src/lib.rs</code> for the (thin) bindings and
+    <code>web/README.md</code> for how to build this page yourself.
+  </p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

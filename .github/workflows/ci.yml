@@ -23,3 +23,14 @@ jobs:
       - run: cargo clippy --all-targets --no-default-features -- -D warnings
       - run: cargo build --all-targets --no-default-features
       - run: cargo test --no-default-features
+
+  web-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - run: cargo clippy -p qrcode-wasm --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - run: cargo build -p qrcode-wasm --target wasm32-unknown-unknown --release

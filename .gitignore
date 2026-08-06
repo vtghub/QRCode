@@ -1,4 +1,9 @@
 /target
-Cargo.lock
 /out.png
 /out.svg
+
+# web/ (interactive test UI): wasm-bindgen build output and npm state --
+# build artifacts, not source. web/package-lock.json IS committed.
+/web/pkg/
+/web/node_modules/
+/web/tests/.smoke-roundtrip.png

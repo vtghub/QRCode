@@ -80,6 +80,22 @@ cargo run --example encode -- "https://example.com" out.png
 cargo run --example decode -- out.png
 ```
 
+### Try it in your browser
+
+`web/` is a static, no-backend interactive test page — type text and watch
+a real QR code render live, or decode one from an uploaded image or your
+webcam. It runs the actual crate compiled to WebAssembly (no reimplemented
+logic in JS):
+
+```bash
+web/build.sh
+cd web && python3 -m http.server 8000   # or any static file server
+```
+
+Then open `http://localhost:8000`. See `web/README.md` for details,
+including an automated Playwright smoke test that drives a real browser
+through an encode → render → decode round trip.
+
 ## Testing
 
 ```bash

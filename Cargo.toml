@@ -23,3 +23,14 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 
 [dev-dependencies]
 fastrand = "2"
+
+# `web/wasm-bindings` wraps this crate for the browser-based interactive
+# testing UI in `web/`; the root package remains a standalone, publishable
+# crate (workspaces support a "root package + members" layout).
+[workspace]
+members = ["web/wasm-bindings"]
+
+# Smaller output favors the wasm-bindings crate's browser download size;
+# negligible either way for the main crate's own release builds.
+[profile.release]
+opt-level = "s"
