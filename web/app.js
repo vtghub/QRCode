@@ -178,11 +178,26 @@ const aiErrorEls = {
   encode: document.getElementById("encode-ai-error"),
   decode: document.getElementById("decode-ai-error"),
 };
+const aiClearEls = {
+  encode: document.getElementById("encode-ai-clear"),
+  decode: document.getElementById("decode-ai-clear"),
+};
 
-/** Called whenever a fresh encode/decode result lands -- the old
- * conversation's context (segments, mask scores, etc.) is now stale. */
-function resetAiChat(tab, context) {
-  aiChats[tab] = { context, history: [] };
+/** Called whenever a fresh encode/decode result lands. Updates the system
+ * context for the *next* question but deliberately leaves the existing
+ * conversation history/log alone -- re-encoding/re-decoding (e.g. editing
+ * the input text) shouldn't wipe an in-progress chat, it should just make
+ * follow-up answers reflect the latest result. */
+function primeAiContext(tab, context) {
+  aiChats[tab].context = context;
+  aiClearEls[tab].disabled = false;
+}
+
+/** Explicit reset, wired to each tab's "Clear chat" button -- the only way
+ * a conversation is dropped now that a re-encode/re-decode no longer does
+ * it implicitly. */
+function clearAiChat(tab) {
+  aiChats[tab].history = [];
   aiLogEls[tab].innerHTML = "";
   hideError(aiErrorEls[tab]);
 }
@@ -196,22 +211,52 @@ function appendAiBubble(tab, role, text) {
   return div;
 }
 
-async function askOllama(endpoint, model, context, history, question) {
+/** Streams a reply from Ollama's `/api/chat` (newline-delimited JSON, one
+ * partial-message object per line), calling `onChunk(textSoFar)` as tokens
+ * arrive. Returns the final full reply. */
+async function askOllama(endpoint, model, context, history, question, onChunk) {
   const messages = [{ role: "system", content: context }, ...history, { role: "user", content: question }];
   const res = await fetch(`${endpoint}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, stream: false }),
+    body: JSON.stringify({ model, messages, stream: true }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Ollama returned HTTP ${res.status}${body ? `: ${body}` : ""}`);
   }
-  const data = await res.json();
-  if (!data.message || typeof data.message.content !== "string") {
-    throw new Error("Unexpected response shape from Ollama -- is the endpoint really an Ollama server?");
+  if (!res.body) {
+    throw new Error("This browser doesn't support streaming fetch responses.");
   }
-  return data.message.content;
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+
+  function consumeLine(line) {
+    if (!line.trim()) return;
+    const chunk = JSON.parse(line);
+    if (chunk.message && typeof chunk.message.content === "string" && chunk.message.content.length > 0) {
+      full += chunk.message.content;
+      onChunk(full);
+    }
+  }
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop(); // keep the last (possibly incomplete) line for next read
+    for (const line of lines) consumeLine(line);
+  }
+  if (buffer.trim()) consumeLine(buffer);
+
+  if (full.length === 0) {
+    throw new Error("Ollama returned an empty reply -- is the endpoint really an Ollama server?");
+  }
+  return full;
 }
 
 async function sendAiMessage(tab) {
@@ -225,16 +270,20 @@ async function sendAiMessage(tab) {
   input.disabled = true;
   send.disabled = true;
   appendAiBubble(tab, "user", question);
-  const pending = appendAiBubble(tab, "assistant pending", "Thinking…");
+  const replyBubble = appendAiBubble(tab, "assistant pending", "Thinking…");
 
   try {
     const chat = aiChats[tab];
-    const reply = await askOllama(endpoint, model, chat.context, chat.history, question);
-    pending.remove();
-    appendAiBubble(tab, "assistant", reply);
+    const reply = await askOllama(endpoint, model, chat.context, chat.history, question, (partial) => {
+      replyBubble.classList.remove("pending");
+      replyBubble.textContent = partial;
+      aiLogEls[tab].scrollTop = aiLogEls[tab].scrollHeight;
+    });
+    replyBubble.classList.remove("pending");
+    replyBubble.textContent = reply;
     chat.history.push({ role: "user", content: question }, { role: "assistant", content: reply });
   } catch (err) {
-    pending.remove();
+    replyBubble.remove();
     showError(
       aiErrorEls[tab],
       `${err.message || err} -- check Ollama is running at ${endpoint} and the model "${model}" is pulled.`,
@@ -252,6 +301,7 @@ for (const tab of ["encode", "decode"]) {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") sendAiMessage(tab);
   });
+  aiClearEls[tab].addEventListener("click", () => clearAiChat(tab));
 }
 
 /** Plain-text summary of an encode result for the AI Assistant's system
@@ -310,13 +360,12 @@ function renderEncodeTrace(text, result) {
     `the winner here scores ${savedPct}% lower than the worst candidate.</p>` +
     renderMaskScores(scores, result.mask);
   encodeTrace.hidden = false;
-  resetAiChat("encode", buildEncodeContext(text, result));
+  primeAiContext("encode", buildEncodeContext(text, result));
 }
 
 function hideEncodeTrace() {
   encodeTrace.hidden = true;
   encodeTraceBody.innerHTML = "";
-  resetAiChat("encode", "");
 }
 
 let currentSvg = null;
@@ -533,7 +582,7 @@ function renderDecodeTrace(result) {
   decodeTraceBody.appendChild(rest);
 
   decodeTrace.hidden = false;
-  resetAiChat("decode", buildDecodeContext(result));
+  primeAiContext("decode", buildDecodeContext(result));
 }
 
 function renderEcBlockTable(blocks) {
@@ -555,7 +604,6 @@ function renderEcBlockTable(blocks) {
 function hideDecodeTrace() {
   decodeTrace.hidden = true;
   decodeTraceBody.innerHTML = "";
-  resetAiChat("decode", "");
 }
 
 function showDecodeResult(result) {

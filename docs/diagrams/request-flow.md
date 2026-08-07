@@ -162,13 +162,17 @@ sequenceDiagram
 
     Note over User,JS: Per result (after encode() or decode_rgba() above)
     JS->>JS: buildEncodeContext()/buildDecodeContext() from the trace result
-    JS->>JS: resetAiChat(tab, context) -- clears any stale prior conversation
+    JS->>JS: primeAiContext(tab, context) -- updates context only, conversation history untouched
 
-    Note over User,JS: Asking a question
+    Note over User,JS: Asking a question (streamed)
     User->>JS: types a question, clicks Ask
-    JS->>Ollama: POST {endpoint}/api/chat<br/>{model, messages: [system context, ...history, question]}
-    Ollama-->>JS: {message: {role, content}} or an HTTP error
-    JS-->>User: reply appended to the chat log, or an inline error with a hint
+    JS->>Ollama: POST {endpoint}/api/chat<br/>{model, stream: true,<br/>messages: [system context, ...history, question]}
+    loop each NDJSON line until done:true
+        Ollama-->>JS: {message: {content: "token"}, done: false}
+        JS-->>User: assistant bubble text updated incrementally
+    end
+    JS->>JS: append {question, fullReply} to this tab's history
+    Note over User,JS: History persists across future re-encodes/re-decodes;<br/>"Clear chat" is the only way to drop it
 ```
 
 *(Updated after every phase/feature.)*
