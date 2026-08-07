@@ -72,29 +72,45 @@ by the smoke test above (there's no reasonable way to fake a video device
 headlessly here) — it's manual-only.
 
 A live "Ask AI Assistant" round trip also isn't automated (it needs a real
-Ollama instance actually running) — the smoke test only checks the settings
-panel and both tabs' chat UI exist and start correctly disabled.
+local model server actually running) — the smoke test only checks the
+settings panel and both tabs' chat UI exist and start correctly disabled.
 
-## AI Assistant (optional, via Ollama)
+## AI Assistant (optional, via local-ai-chat-widget)
 
 Each "How this was encoded/decoded" panel has an "Ask AI Assistant"
 box for follow-up questions ("why alphanumeric here?", "what changes at a
 higher EC level?"), answered using the current result's own trace data as
-context. It's entirely optional and inert until configured — no fallback
-service, no API key, and nothing leaves your machine: it talks directly
-from your browser to a local [Ollama](https://ollama.com) instance.
+context. It's entirely optional and inert until configured — no hosted
+service, and nothing leaves your machine unless you point it at one
+yourself.
 
-**Setup:**
-1. Install Ollama and pull a model, e.g. `ollama pull llama3.2`.
+The chat UI itself — settings panel, streaming, conversation
+history/persistence — is not this project's own code. It's
+[`vtghub/local-ai-chat-widget`](https://github.com/vtghub/local-ai-chat-widget),
+a standalone, dependency-free Web Component extracted from this feature so
+it can be reused in other static-site projects; a copy of its `src/` lives
+vendored at `vendor/local-ai-chat-widget/` (see that directory's
+`VENDORED_FROM.md` for the exact commit and how to refresh it). This
+project's own `app.js` only supplies the two `.getContext()` callbacks that
+hand the widget a fresh plain-text summary of the current encode/decode
+result — `buildEncodeContext`/`buildDecodeContext`.
+
+**Setup (Ollama):**
+1. Install [Ollama](https://ollama.com) and pull a model, e.g.
+   `ollama pull llama3.2`.
 2. Make sure `ollama serve` is running (the Ollama desktop app runs this
    for you automatically).
-3. In the page, open **AI Assistant settings (Ollama)** near the top,
-   confirm the endpoint (default `http://localhost:11434`), type your
-   model's name, and click **Check connection** — a green status means
-   you're set; the model field then autocompletes from your installed
-   models.
+3. In the page, open **AI Assistant settings** near the top, confirm the
+   endpoint (default `http://localhost:11434`), type your model's name,
+   and click **Check connection** — a green status means you're set; the
+   model field then autocompletes from your installed models.
 4. Type a question into either tab's "Ask AI Assistant" box. Replies stream
    in token-by-token rather than waiting for the full response.
+
+The settings panel also supports any OpenAI-chat-completions-compatible
+backend (LM Studio, vLLM, llama.cpp's server, a hosted API with a key) —
+switch **Backend** to "OpenAI-compatible" and set the endpoint (and API key,
+if needed). See the widget repo's README for the full backend contract.
 
 Each tab's conversation is independent and **survives re-encoding/re-decoding**
 (editing the input text, switching EC level, uploading a different image) —
@@ -102,15 +118,16 @@ only the system context updates to reflect the latest result, follow-up
 questions can still reference earlier answers. Use each panel's **Clear
 chat** button to start a fresh conversation explicitly.
 
-**If "Check connection" fails (CORS):** by default Ollama only accepts
-browser requests from a handful of known-local origins, which usually
-covers `http://localhost:8000`, but if it doesn't, set `OLLAMA_ORIGINS`
-before restarting Ollama:
+**If "Check connection" fails (CORS), for Ollama specifically:** by default
+Ollama only accepts browser requests from a handful of known-local origins,
+which usually covers `http://localhost:8000`, but if it doesn't, set
+`OLLAMA_ORIGINS` before restarting Ollama:
 - **Windows:** `setx OLLAMA_ORIGINS "http://localhost:8000"`, then restart
   the Ollama app (or `ollama serve` if you run it manually) from a new
   terminal so it picks up the env var.
 - **macOS/Linux:** `OLLAMA_ORIGINS=http://localhost:8000 ollama serve`
   (or set it in whatever launches your Ollama service).
 
-Endpoint/model settings are saved in your browser's `localStorage`, so
-you only need to set them up once per browser.
+Settings are saved in your browser's `localStorage` (namespaced under the
+`qr` group both tabs share), so you only need to set them up once per
+browser.

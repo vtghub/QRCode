@@ -129,4 +129,29 @@ graph LR
     style decodeAi fill:#dfd,stroke:#4a4
 ```
 
+## Feature: Extract the AI Assistant into `vtghub/local-ai-chat-widget`
+
+Same user-facing feature as above, same relationship to the trace panels
+(`buildEncodeContext`/`buildDecodeContext` unchanged) — what moved is *who
+owns the chat UI itself*. It's no longer QRCode-specific code; both tabs'
+chat now point at the same vendored, reusable widget.
+
+```mermaid
+graph LR
+    encodeAi2["Encode tab: getContext =\nbuildEncodeContext"]
+    decodeAi2["Decode tab: getContext =\nbuildDecodeContext"]
+
+    subgraph "New: vendored local-ai-chat-widget"
+        settingsEl["&lt;local-ai-settings group=qr&gt;\n(shared by both tabs)"]
+        chatEl["&lt;local-ai-chat&gt;\n(one instance per tab)"]
+    end
+
+    encodeAi2 --> chatEl
+    decodeAi2 --> chatEl
+    settingsEl -.->|localStorage +\nCustomEvent broadcast| chatEl
+
+    style settingsEl fill:#dfd,stroke:#4a4
+    style chatEl fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature to link each feature to its implementing module(s).)*
