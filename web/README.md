@@ -93,7 +93,14 @@ from your browser to a local [Ollama](https://ollama.com) instance.
    model's name, and click **Check connection** — a green status means
    you're set; the model field then autocompletes from your installed
    models.
-4. Type a question into either tab's "Ask AI Assistant" box.
+4. Type a question into either tab's "Ask AI Assistant" box. Replies stream
+   in token-by-token rather than waiting for the full response.
+
+Each tab's conversation is independent and **survives re-encoding/re-decoding**
+(editing the input text, switching EC level, uploading a different image) —
+only the system context updates to reflect the latest result, follow-up
+questions can still reference earlier answers. Use each panel's **Clear
+chat** button to start a fresh conversation explicitly.
 
 **If "Check connection" fails (CORS):** by default Ollama only accepts
 browser requests from a handful of known-local origins, which usually

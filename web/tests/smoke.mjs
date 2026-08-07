@@ -86,6 +86,7 @@ try {
     "encode AI chat starts disabled until a model is set",
     (await page.locator("#encode-ai-log").count()) === 1 && (await page.locator("#encode-ai-input").isDisabled()),
   );
+  check("encode AI clear-chat button present", (await page.locator("#encode-ai-clear").count()) === 1);
 
   // Rasterize the rendered SVG to a PNG entirely in-page (same technique
   // the "Download PNG" button uses), then feed it back in via the Decode
