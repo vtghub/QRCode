@@ -400,82 +400,32 @@ details.trace summary {
   color: var(--error-fg);
 }
 
-/* AI Assistant settings + chat panels */
+/* AI Assistant: settings panel and chat log are the local-ai-chat-widget
+ * Web Components (see web/vendor/local-ai-chat-widget/); the widget reads
+ * its own --local-ai-* custom properties (with sane fallbacks), so all
+ * this project needs to do is map its existing theme onto them. */
 
-#ai-settings {
-  margin-top: 0;
-  margin-bottom: 1.5rem;
-}
-
-#ai-settings label {
+local-ai-settings,
+local-ai-chat {
+  --local-ai-bg: var(--panel-bg);
+  --local-ai-fg: var(--fg);
+  --local-ai-muted: var(--muted);
+  --local-ai-accent: var(--accent);
+  --local-ai-accent-fg: var(--accent-fg);
+  --local-ai-border: var(--border);
+  --local-ai-error-bg: var(--error-bg);
+  --local-ai-error: var(--error-fg);
   display: block;
 }
 
-#ollama-status.ok {
-  color: #059669;
+local-ai-settings {
+  margin-bottom: 1.5rem;
 }
 
-#ollama-status.err {
-  color: var(--error-fg);
-}
-
-.ai-assistant {
+local-ai-chat {
   margin-top: 1.5rem;
   padding-top: 1rem;
   border-top: 1px solid var(--border);
-}
-
-.ai-assistant h3 {
-  font-size: 0.95rem;
-  margin: 0 0 0.35rem;
-}
-
-.ai-log {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-height: 20rem;
-  overflow-y: auto;
-  margin: 0.5rem 0;
-}
-
-.ai-log:empty {
-  display: none;
-}
-
-.ai-msg {
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
-  font-size: 0.88rem;
-  line-height: 1.45;
-  max-width: 90%;
-  white-space: pre-wrap;
-}
-
-.ai-msg.user {
-  align-self: flex-end;
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-.ai-msg.assistant {
-  align-self: flex-start;
-  background: var(--panel-bg);
-  border: 1px solid var(--border);
-}
-
-.ai-msg.pending {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.ai-input-row {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.ai-input-row input {
-  flex: 1;
 }
 
 footer {

@@ -94,215 +94,21 @@ function renderMaskScores(scores, winningMask) {
 }
 
 // ---------------------------------------------------------------------
-// AI Assistant (optional, local Ollama only -- no API key, nothing leaves
-// the machine). Fully inert until a model name is configured below.
+// AI Assistant context (the settings panel, streaming, adapters, and
+// history/persistence all live in the vendored local-ai-chat-widget
+// component now -- see web/vendor/local-ai-chat-widget/. This project's
+// own job is just handing that widget a fresh plain-text summary of
+// whatever the current encode/decode result is.
 // ---------------------------------------------------------------------
-const ollamaEndpointInput = document.getElementById("ollama-endpoint");
-const ollamaModelInput = document.getElementById("ollama-model");
-const ollamaModelsList = document.getElementById("ollama-models");
-const ollamaCheckBtn = document.getElementById("ollama-check");
-const ollamaStatus = document.getElementById("ollama-status");
+const encodeAiChat = document.getElementById("encode-ai-chat");
+const decodeAiChat = document.getElementById("decode-ai-chat");
 
-const AI_ENDPOINT_KEY = "qrcode-ai-endpoint";
-const AI_MODEL_KEY = "qrcode-ai-model";
+let lastEncodeText = "";
+let lastEncodeResult = null;
+let lastDecodeResult = null;
 
-ollamaEndpointInput.value = localStorage.getItem(AI_ENDPOINT_KEY) || ollamaEndpointInput.value;
-ollamaModelInput.value = localStorage.getItem(AI_MODEL_KEY) || "";
-
-function getAiSettings() {
-  return {
-    endpoint: ollamaEndpointInput.value.trim().replace(/\/$/, ""),
-    model: ollamaModelInput.value.trim(),
-  };
-}
-
-const aiInputEls = {
-  encode: { input: document.getElementById("encode-ai-input"), send: document.getElementById("encode-ai-send") },
-  decode: { input: document.getElementById("decode-ai-input"), send: document.getElementById("decode-ai-send") },
-};
-
-function updateAiEnabled() {
-  const { model } = getAiSettings();
-  const enabled = model.length > 0;
-  for (const tab of ["encode", "decode"]) {
-    aiInputEls[tab].input.disabled = !enabled;
-    aiInputEls[tab].send.disabled = !enabled;
-    aiInputEls[tab].input.placeholder = enabled
-      ? "Ask a question about this result…"
-      : "Set a model above to enable…";
-  }
-}
-updateAiEnabled();
-
-ollamaEndpointInput.addEventListener("change", () => {
-  localStorage.setItem(AI_ENDPOINT_KEY, ollamaEndpointInput.value);
-});
-ollamaModelInput.addEventListener("change", () => {
-  localStorage.setItem(AI_MODEL_KEY, ollamaModelInput.value);
-  updateAiEnabled();
-});
-ollamaModelInput.addEventListener("input", updateAiEnabled);
-
-ollamaCheckBtn.addEventListener("click", async () => {
-  const { endpoint } = getAiSettings();
-  ollamaStatus.className = "trace-note";
-  ollamaStatus.textContent = "Checking…";
-  try {
-    const res = await fetch(`${endpoint}/api/tags`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const models = (data.models || []).map((m) => m.name);
-    ollamaModelsList.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}">`).join("");
-    ollamaStatus.className = "trace-note ok";
-    ollamaStatus.textContent =
-      models.length > 0
-        ? `Connected -- ${models.length} model(s) available.`
-        : "Connected, but no models are pulled yet (try `ollama pull llama3.2`).";
-  } catch (err) {
-    ollamaStatus.className = "trace-note err";
-    ollamaStatus.textContent =
-      `Couldn't reach Ollama at ${endpoint}: ${err.message}. ` +
-      `Make sure \`ollama serve\` is running and allows requests from this page (see web/README.md).`;
-  }
-});
-
-const aiChats = {
-  encode: { context: "", history: [] },
-  decode: { context: "", history: [] },
-};
-const aiLogEls = {
-  encode: document.getElementById("encode-ai-log"),
-  decode: document.getElementById("decode-ai-log"),
-};
-const aiErrorEls = {
-  encode: document.getElementById("encode-ai-error"),
-  decode: document.getElementById("decode-ai-error"),
-};
-const aiClearEls = {
-  encode: document.getElementById("encode-ai-clear"),
-  decode: document.getElementById("decode-ai-clear"),
-};
-
-/** Called whenever a fresh encode/decode result lands. Updates the system
- * context for the *next* question but deliberately leaves the existing
- * conversation history/log alone -- re-encoding/re-decoding (e.g. editing
- * the input text) shouldn't wipe an in-progress chat, it should just make
- * follow-up answers reflect the latest result. */
-function primeAiContext(tab, context) {
-  aiChats[tab].context = context;
-  aiClearEls[tab].disabled = false;
-}
-
-/** Explicit reset, wired to each tab's "Clear chat" button -- the only way
- * a conversation is dropped now that a re-encode/re-decode no longer does
- * it implicitly. */
-function clearAiChat(tab) {
-  aiChats[tab].history = [];
-  aiLogEls[tab].innerHTML = "";
-  hideError(aiErrorEls[tab]);
-}
-
-function appendAiBubble(tab, role, text) {
-  const div = document.createElement("div");
-  div.className = `ai-msg ${role}`;
-  div.textContent = text;
-  aiLogEls[tab].appendChild(div);
-  aiLogEls[tab].scrollTop = aiLogEls[tab].scrollHeight;
-  return div;
-}
-
-/** Streams a reply from Ollama's `/api/chat` (newline-delimited JSON, one
- * partial-message object per line), calling `onChunk(textSoFar)` as tokens
- * arrive. Returns the final full reply. */
-async function askOllama(endpoint, model, context, history, question, onChunk) {
-  const messages = [{ role: "system", content: context }, ...history, { role: "user", content: question }];
-  const res = await fetch(`${endpoint}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, stream: true }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`Ollama returned HTTP ${res.status}${body ? `: ${body}` : ""}`);
-  }
-  if (!res.body) {
-    throw new Error("This browser doesn't support streaming fetch responses.");
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let full = "";
-
-  function consumeLine(line) {
-    if (!line.trim()) return;
-    const chunk = JSON.parse(line);
-    if (chunk.message && typeof chunk.message.content === "string" && chunk.message.content.length > 0) {
-      full += chunk.message.content;
-      onChunk(full);
-    }
-  }
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop(); // keep the last (possibly incomplete) line for next read
-    for (const line of lines) consumeLine(line);
-  }
-  if (buffer.trim()) consumeLine(buffer);
-
-  if (full.length === 0) {
-    throw new Error("Ollama returned an empty reply -- is the endpoint really an Ollama server?");
-  }
-  return full;
-}
-
-async function sendAiMessage(tab) {
-  const { input, send } = aiInputEls[tab];
-  const question = input.value.trim();
-  if (!question) return;
-  const { endpoint, model } = getAiSettings();
-
-  hideError(aiErrorEls[tab]);
-  input.value = "";
-  input.disabled = true;
-  send.disabled = true;
-  appendAiBubble(tab, "user", question);
-  const replyBubble = appendAiBubble(tab, "assistant pending", "Thinking…");
-
-  try {
-    const chat = aiChats[tab];
-    const reply = await askOllama(endpoint, model, chat.context, chat.history, question, (partial) => {
-      replyBubble.classList.remove("pending");
-      replyBubble.textContent = partial;
-      aiLogEls[tab].scrollTop = aiLogEls[tab].scrollHeight;
-    });
-    replyBubble.classList.remove("pending");
-    replyBubble.textContent = reply;
-    chat.history.push({ role: "user", content: question }, { role: "assistant", content: reply });
-  } catch (err) {
-    replyBubble.remove();
-    showError(
-      aiErrorEls[tab],
-      `${err.message || err} -- check Ollama is running at ${endpoint} and the model "${model}" is pulled.`,
-    );
-  } finally {
-    input.disabled = false;
-    send.disabled = false;
-    input.focus();
-  }
-}
-
-for (const tab of ["encode", "decode"]) {
-  const { input, send } = aiInputEls[tab];
-  send.addEventListener("click", () => sendAiMessage(tab));
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") sendAiMessage(tab);
-  });
-  aiClearEls[tab].addEventListener("click", () => clearAiChat(tab));
-}
+encodeAiChat.getContext = () => (lastEncodeResult ? buildEncodeContext(lastEncodeText, lastEncodeResult) : "");
+decodeAiChat.getContext = () => (lastDecodeResult ? buildDecodeContext(lastDecodeResult) : "");
 
 /** Plain-text summary of an encode result for the AI Assistant's system
  * prompt -- mirrors what the trace panel itself shows. */
@@ -360,7 +166,8 @@ function renderEncodeTrace(text, result) {
     `the winner here scores ${savedPct}% lower than the worst candidate.</p>` +
     renderMaskScores(scores, result.mask);
   encodeTrace.hidden = false;
-  primeAiContext("encode", buildEncodeContext(text, result));
+  lastEncodeText = text;
+  lastEncodeResult = result;
 }
 
 function hideEncodeTrace() {
@@ -582,7 +389,7 @@ function renderDecodeTrace(result) {
   decodeTraceBody.appendChild(rest);
 
   decodeTrace.hidden = false;
-  primeAiContext("decode", buildDecodeContext(result));
+  lastDecodeResult = result;
 }
 
 function renderEcBlockTable(blocks) {
