@@ -175,4 +175,40 @@ sequenceDiagram
     Note over User,JS: History persists across future re-encodes/re-decodes;<br/>"Clear chat" is the only way to drop it
 ```
 
+## Ask AI Assistant chat (added: extracted into `local-ai-chat-widget`)
+
+Same external-server relationship as above (still only ever the user's own
+machine), but the settings/streaming/history steps that used to be
+`app.js` code now happen inside the vendored `<local-ai-settings>`/
+`<local-ai-chat>` Web Components — `app.js`'s only remaining job in this
+flow is the `getContext` callback.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as app.js
+    participant Widget as &lt;local-ai-settings&gt;/&lt;local-ai-chat&gt;<br/>(web/vendor/local-ai-chat-widget)
+    participant Backend as Ollama or OpenAI-compatible<br/>server (user's local machine)
+
+    Note over App,Widget: Once, at page load
+    App->>Widget: encodeAiChat.getContext = () => buildEncodeContext(...)<br/>decodeAiChat.getContext = () => buildDecodeContext(...)
+
+    Note over User,Widget: One-time settings (persisted + broadcast to both tabs)
+    User->>Widget: sets backend/endpoint/model[/api key], clicks "Check connection"
+    Widget->>Backend: GET /api/tags (Ollama) or /v1/models (OpenAI-compatible)
+    Backend-->>Widget: installed model names (or connection/CORS error)
+    Widget-->>User: green status + model autocomplete, or a clear error
+
+    Note over User,Widget: Asking a question (streamed)
+    User->>Widget: types a question, clicks Ask
+    Widget->>App: context = this.getContext() -- called fresh, every send
+    Widget->>Backend: POST /api/chat (NDJSON) or /v1/chat/completions (SSE)<br/>{model, messages: [system context, ...history, question]}
+    loop streamed tokens until done
+        Backend-->>Widget: next text delta
+        Widget-->>User: assistant bubble text updated incrementally
+    end
+    Widget->>Widget: append {question, fullReply} to this tab's history
+    Note over User,Widget: History persists across future re-encodes/re-decodes<br/>(getContext is re-read, not pushed); "Clear chat" is the only way to drop it
+```
+
 *(Updated after every phase/feature.)*

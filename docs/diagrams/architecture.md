@@ -130,4 +130,29 @@ graph TD
     style aiSettings fill:#dfd,stroke:#4a4
 ```
 
+## Feature: Extract the AI Assistant into `vtghub/local-ai-chat-widget`
+
+No new Rust/wasm surface. The hand-written AI settings/chat code shown in the
+diagram above (`resetAiChat()`/`sendAiMessage()`/`askOllama()` living in
+`web/app.js`) was extracted into a separate, standalone repo —
+[`vtghub/local-ai-chat-widget`](https://github.com/vtghub/local-ai-chat-widget)
+— as two dependency-free Web Components, then vendored back in as a plain
+file copy. `web/app.js` no longer owns settings persistence, streaming, or
+conversation history at all; its only remaining AI-related job is handing
+the widget a fresh plain-text context string per tab.
+
+```mermaid
+graph TD
+    webUiTrace3["web/app.js\nbuildEncodeContext()/buildDecodeContext()\n(unchanged from the trace feature)"]
+    widget["web/vendor/local-ai-chat-widget/src/\n&lt;local-ai-settings&gt; / &lt;local-ai-chat&gt;\n(vendored copy of vtghub/local-ai-chat-widget)"]
+    widgetRepo[("vtghub/local-ai-chat-widget\n(separate GitHub repo,\nnot an npm dependency)")]
+    backend[("Ollama, or any OpenAI-chat-\ncompletions-compatible server\n(user's own local machine)")]
+
+    webUiTrace3 -->|element.getContext = () => ...\ncalled fresh before every send| widget
+    widget -.->|vendored copy, refreshed\nmanually -- see VENDORED_FROM.md| widgetRepo
+    widget -.->|adapter.streamChat():\nNDJSON (Ollama) or SSE (OpenAI-compatible)| backend
+
+    style widget fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*
