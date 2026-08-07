@@ -108,4 +108,25 @@ graph LR
     style decodeTracePanel fill:#dfd,stroke:#4a4
 ```
 
+## Feature: "Ask AI Assistant" chat (local Ollama)
+
+A user-facing feature layered *on top of* the trace panels above — it doesn't call into the `qrcode` crate at all, only reads the same `EncodeResult`/`DecodeResult` data those panels already display, reformatted as chat context.
+
+```mermaid
+graph LR
+    encodeTracePanel2["web/ Encode tab trace panel"]
+    decodeTracePanel2["web/ Decode tab trace panel"]
+
+    subgraph "New: Ask AI Assistant"
+        encodeAi["Encode tab chat\n(buildEncodeContext)"]
+        decodeAi["Decode tab chat\n(buildDecodeContext)"]
+    end
+
+    encodeAi --> encodeTracePanel2
+    decodeAi --> decodeTracePanel2
+
+    style encodeAi fill:#dfd,stroke:#4a4
+    style decodeAi fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature to link each feature to its implementing module(s).)*

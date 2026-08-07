@@ -18,6 +18,27 @@
   </p>
 </header>
 
+<details id="ai-settings" class="trace">
+  <summary>AI Assistant settings (Ollama)</summary>
+  <div class="trace-body">
+    <p class="trace-note explain">
+      The "Ask AI Assistant" panel below each result runs entirely against a local
+      <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> instance on your machine &mdash;
+      no API key, and nothing leaves your computer. Requires Ollama running and reachable from this page;
+      if "Check connection" fails, see <code>web/README.md</code> for the <code>OLLAMA_ORIGINS</code> CORS setting.
+    </p>
+    <label for="ollama-endpoint">Ollama endpoint</label>
+    <input type="text" id="ollama-endpoint" value="http://localhost:11434">
+    <label for="ollama-model">Model</label>
+    <input type="text" id="ollama-model" list="ollama-models" placeholder="e.g. llama3.2">
+    <datalist id="ollama-models"></datalist>
+    <div class="button-row">
+      <button id="ollama-check" type="button">Check connection</button>
+    </div>
+    <div id="ollama-status" class="trace-note"></div>
+  </div>
+</details>
+
 <nav class="tabs">
   <button class="tab-btn active" data-tab="encode" type="button">Encode</button>
   <button class="tab-btn" data-tab="decode" type="button">Decode</button>
@@ -55,6 +76,16 @@
     <details id="encode-trace" class="trace" open hidden>
       <summary>How this was encoded</summary>
       <div id="encode-trace-body" class="trace-body"></div>
+      <div class="ai-assistant">
+        <h3>Ask AI Assistant</h3>
+        <p class="trace-note">Ask a follow-up question about this result, e.g. "why alphanumeric here?" or "what changes at a higher EC level?"</p>
+        <div id="encode-ai-log" class="ai-log" aria-live="polite"></div>
+        <div class="ai-input-row">
+          <input type="text" id="encode-ai-input" placeholder="Set a model above to enable&hellip;" disabled>
+          <button id="encode-ai-send" type="button" disabled>Ask</button>
+        </div>
+        <div id="encode-ai-error" class="error" hidden></div>
+      </div>
     </details>
   </section>
 
@@ -81,6 +112,16 @@
     <details id="decode-trace" class="trace" open hidden>
       <summary>How this was decoded</summary>
       <div id="decode-trace-body" class="trace-body"></div>
+      <div class="ai-assistant">
+        <h3>Ask AI Assistant</h3>
+        <p class="trace-note">Ask a follow-up question about this result, e.g. "why did this block need correction?" or "how would a rotated photo change this?"</p>
+        <div id="decode-ai-log" class="ai-log" aria-live="polite"></div>
+        <div class="ai-input-row">
+          <input type="text" id="decode-ai-input" placeholder="Set a model above to enable&hellip;" disabled>
+          <button id="decode-ai-send" type="button" disabled>Ask</button>
+        </div>
+        <div id="decode-ai-error" class="error" hidden></div>
+      </div>
     </details>
   </section>
 </main>

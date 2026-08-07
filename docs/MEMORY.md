@@ -164,3 +164,20 @@ See also: `CLAUDE.md` (module map + conventions), `docs/plans/` (per-phase plan 
 **Verification:** all 63/49 Rust tests still pass (unaffected — no Rust changed), `cargo fmt`/`clippy` clean, and the Playwright smoke test's existing 7 assertions still pass (segment list/mask rows/finder canvas/EC table selectors are unchanged, just with more surrounding text). Manually screenshotted both tabs to confirm the new explanatory paragraphs render correctly alongside the existing data.
 
 **Bugs found:** none.
+
+---
+
+## Feature — "Ask AI Assistant" chat via local Ollama (2026-08-07)
+
+**Built:** a conversational follow-up-question box added to both "How this was encoded/decoded" panels, backed entirely by a local [Ollama](https://ollama.com) instance the user runs themselves — a shared settings panel (`#ai-settings`: endpoint, model, a "Check connection" button that lists installed models via `/api/tags`), and per-tab chat UI that POSTs to `{endpoint}/api/chat` with a system message built from the current result's own trace data as context.
+
+**Key decisions:**
+- Explicitly *not* a hosted-API-key chatbot: the user was asked via a clarifying question, and chose their already-running local Ollama over shipping a client-side API key (unsafe to expose, real per-question cost, and a mismatch with this project's "static, no backend" design). Ollama fits that design perfectly — it's a local HTTP server, so the browser calls it directly with `fetch()`, no new server for this project to host, no API key at all.
+- No Rust/WASM changes needed: every value the assistant needs as context was already returned by `EncodeResult`/`DecodeResult` from the earlier trace feature.
+- The chat DOM (`.ai-assistant`) lives as a *sibling* of `#encode-trace-body`/`#decode-trace-body`, not inside it — those divs get wholesale `innerHTML =` replaced on every re-encode/re-decode, which would otherwise wipe out an in-progress conversation's DOM on every keystroke.
+- The conversation resets whenever a fresh result lands (`resetAiChat` runs at the end of every render/hide path) — a new result means the previous conversation's injected context is stale, so starting clean is more correct than silently answering follow-ups against outdated data.
+- `FinderPatternJs`'s `x`/`y`/`moduleSize` are prototype getters, not own enumerable properties, so `JSON.stringify()` on one silently produces `"{}"` — caught before it shipped by actually building the AI context string and eyeballing it; fixed with a small `finderStr()` formatter instead of relying on `JSON.stringify`.
+
+**Verification:** all 63/49 Rust tests still pass (no Rust changed), `cargo fmt`/`clippy` clean, Playwright smoke test extended to 10 checks (3 new: settings panel present, both tabs' chat starts correctly disabled). This sandbox has no Ollama instance, so a real model reply couldn't be exercised end-to-end here — manually verified instead that the input enables once a model name is set, "Check connection" and a chat send both fail *gracefully* against the (expectedly) unreachable local Ollama (clear inline error, pending bubble cleaned up, input re-enabled, zero unhandled exceptions), and settings/chat state survive a real encode→decode round trip. The user will do the first live chat-reply verification on their own machine, where Ollama is actually running.
+
+**Bugs found:** the `JSON.stringify` issue above, caught before shipping by building and reading the actual context string rather than assuming the serialization worked. The git-flow branch-creation slip from the previous feature (editing directly on `main`) was not repeated — `feature/ollama-ai-assistant` was created from `develop` before any files were touched this time.
