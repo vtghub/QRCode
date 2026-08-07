@@ -144,4 +144,31 @@ sequenceDiagram
     JS-->>JS: render "How this was decoded" &lt;details&gt;
 ```
 
+## Ask AI Assistant chat (added: local-Ollama feature)
+
+The only flow in this document where a request leaves the browser to something other than the WASM module — and even then, only to a server the user runs themselves. No part of this repo proxies or forwards it.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant JS as app.js
+    participant Ollama as Ollama (user's local server)
+
+    Note over User,JS: One-time settings
+    User->>JS: sets endpoint/model, clicks "Check connection"
+    JS->>Ollama: GET {endpoint}/api/tags
+    Ollama-->>JS: installed model names (or connection/CORS error)
+    JS-->>User: green status + model autocomplete, or a clear error
+
+    Note over User,JS: Per result (after encode() or decode_rgba() above)
+    JS->>JS: buildEncodeContext()/buildDecodeContext() from the trace result
+    JS->>JS: resetAiChat(tab, context) -- clears any stale prior conversation
+
+    Note over User,JS: Asking a question
+    User->>JS: types a question, clicks Ask
+    JS->>Ollama: POST {endpoint}/api/chat<br/>{model, messages: [system context, ...history, question]}
+    Ollama-->>JS: {message: {role, content}} or an HTTP error
+    JS-->>User: reply appended to the chat log, or an inline error with a hint
+```
+
 *(Updated after every phase/feature.)*

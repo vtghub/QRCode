@@ -114,4 +114,20 @@ graph TD
     style webUiTrace fill:#dfd,stroke:#4a4
 ```
 
+## Feature: "Ask AI Assistant" chat (local Ollama)
+
+No new crate/wasm modules — this is entirely new `web/` surface, plus one new *external* system: the user's own local Ollama instance, called directly from the browser (not proxied through anything in this repo).
+
+```mermaid
+graph TD
+    webUiTrace2["web/app.js\ntrace rendering (existing)"]
+    aiSettings["web/app.js\nAI settings + resetAiChat()/\nsendAiMessage()/askOllama()"]
+    ollama[("Ollama\n(user's own local server,\nhttp://localhost:11434 by default)")]
+
+    webUiTrace2 -->|buildEncodeContext()/\nbuildDecodeContext()| aiSettings
+    aiSettings -.->|fetch(): /api/tags, /api/chat\nno API key, browser -> localhost| ollama
+
+    style aiSettings fill:#dfd,stroke:#4a4
+```
+
 *(Updated after every phase/feature — see the git history of this file for the progression, or `docs/MEMORY.md` for the narrative.)*
