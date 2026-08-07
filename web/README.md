@@ -70,3 +70,40 @@ sandbox has one at `/opt/pw-browsers/chromium-*/chrome-linux/chrome`.
 Webcam decoding needs a real browser with camera access and isn't covered
 by the smoke test above (there's no reasonable way to fake a video device
 headlessly here) — it's manual-only.
+
+A live "Ask AI Assistant" round trip also isn't automated (it needs a real
+Ollama instance actually running) — the smoke test only checks the settings
+panel and both tabs' chat UI exist and start correctly disabled.
+
+## AI Assistant (optional, via Ollama)
+
+Each "How this was encoded/decoded" panel has an "Ask AI Assistant"
+box for follow-up questions ("why alphanumeric here?", "what changes at a
+higher EC level?"), answered using the current result's own trace data as
+context. It's entirely optional and inert until configured — no fallback
+service, no API key, and nothing leaves your machine: it talks directly
+from your browser to a local [Ollama](https://ollama.com) instance.
+
+**Setup:**
+1. Install Ollama and pull a model, e.g. `ollama pull llama3.2`.
+2. Make sure `ollama serve` is running (the Ollama desktop app runs this
+   for you automatically).
+3. In the page, open **AI Assistant settings (Ollama)** near the top,
+   confirm the endpoint (default `http://localhost:11434`), type your
+   model's name, and click **Check connection** — a green status means
+   you're set; the model field then autocompletes from your installed
+   models.
+4. Type a question into either tab's "Ask AI Assistant" box.
+
+**If "Check connection" fails (CORS):** by default Ollama only accepts
+browser requests from a handful of known-local origins, which usually
+covers `http://localhost:8000`, but if it doesn't, set `OLLAMA_ORIGINS`
+before restarting Ollama:
+- **Windows:** `setx OLLAMA_ORIGINS "http://localhost:8000"`, then restart
+  the Ollama app (or `ollama serve` if you run it manually) from a new
+  terminal so it picks up the env var.
+- **macOS/Linux:** `OLLAMA_ORIGINS=http://localhost:8000 ollama serve`
+  (or set it in whatever launches your Ollama service).
+
+Endpoint/model settings are saved in your browser's `localStorage`, so
+you only need to set them up once per browser.

@@ -73,6 +73,20 @@ try {
       (await page.locator("#encode-trace-body .mask-row").count()) === 8,
   );
 
+  // AI Assistant is optional (needs a local Ollama instance this sandbox
+  // doesn't have) -- just confirm the settings panel and both tabs' chat
+  // UI exist and start correctly disabled, not a live chat round trip.
+  check(
+    "AI Assistant settings panel present",
+    (await page.locator("#ai-settings #ollama-endpoint").count()) === 1 &&
+      (await page.locator("#ai-settings #ollama-model").count()) === 1 &&
+      (await page.locator("#ai-settings #ollama-check").count()) === 1,
+  );
+  check(
+    "encode AI chat starts disabled until a model is set",
+    (await page.locator("#encode-ai-log").count()) === 1 && (await page.locator("#encode-ai-input").isDisabled()),
+  );
+
   // Rasterize the rendered SVG to a PNG entirely in-page (same technique
   // the "Download PNG" button uses), then feed it back in via the Decode
   // tab's file input -- this exercises the real upload code path, not a
@@ -112,6 +126,7 @@ try {
     (await page.locator("#decode-trace-body canvas.finder-canvas").count()) === 1 &&
       (await page.locator("#decode-trace-body .ec-block-table tbody tr").count()) > 0,
   );
+  check("decode AI chat panel present", (await page.locator("#decode-ai-log").count()) === 1);
 
   check("no console/page errors", consoleErrors.length === 0);
   if (consoleErrors.length > 0) console.log("  errors:", consoleErrors);

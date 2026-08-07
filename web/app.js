@@ -93,6 +93,190 @@ function renderMaskScores(scores, winningMask) {
   return `<div class="mask-scores">${rows}</div>`;
 }
 
+// ---------------------------------------------------------------------
+// AI Assistant (optional, local Ollama only -- no API key, nothing leaves
+// the machine). Fully inert until a model name is configured below.
+// ---------------------------------------------------------------------
+const ollamaEndpointInput = document.getElementById("ollama-endpoint");
+const ollamaModelInput = document.getElementById("ollama-model");
+const ollamaModelsList = document.getElementById("ollama-models");
+const ollamaCheckBtn = document.getElementById("ollama-check");
+const ollamaStatus = document.getElementById("ollama-status");
+
+const AI_ENDPOINT_KEY = "qrcode-ai-endpoint";
+const AI_MODEL_KEY = "qrcode-ai-model";
+
+ollamaEndpointInput.value = localStorage.getItem(AI_ENDPOINT_KEY) || ollamaEndpointInput.value;
+ollamaModelInput.value = localStorage.getItem(AI_MODEL_KEY) || "";
+
+function getAiSettings() {
+  return {
+    endpoint: ollamaEndpointInput.value.trim().replace(/\/$/, ""),
+    model: ollamaModelInput.value.trim(),
+  };
+}
+
+const aiInputEls = {
+  encode: { input: document.getElementById("encode-ai-input"), send: document.getElementById("encode-ai-send") },
+  decode: { input: document.getElementById("decode-ai-input"), send: document.getElementById("decode-ai-send") },
+};
+
+function updateAiEnabled() {
+  const { model } = getAiSettings();
+  const enabled = model.length > 0;
+  for (const tab of ["encode", "decode"]) {
+    aiInputEls[tab].input.disabled = !enabled;
+    aiInputEls[tab].send.disabled = !enabled;
+    aiInputEls[tab].input.placeholder = enabled
+      ? "Ask a question about this result…"
+      : "Set a model above to enable…";
+  }
+}
+updateAiEnabled();
+
+ollamaEndpointInput.addEventListener("change", () => {
+  localStorage.setItem(AI_ENDPOINT_KEY, ollamaEndpointInput.value);
+});
+ollamaModelInput.addEventListener("change", () => {
+  localStorage.setItem(AI_MODEL_KEY, ollamaModelInput.value);
+  updateAiEnabled();
+});
+ollamaModelInput.addEventListener("input", updateAiEnabled);
+
+ollamaCheckBtn.addEventListener("click", async () => {
+  const { endpoint } = getAiSettings();
+  ollamaStatus.className = "trace-note";
+  ollamaStatus.textContent = "Checking…";
+  try {
+    const res = await fetch(`${endpoint}/api/tags`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const models = (data.models || []).map((m) => m.name);
+    ollamaModelsList.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}">`).join("");
+    ollamaStatus.className = "trace-note ok";
+    ollamaStatus.textContent =
+      models.length > 0
+        ? `Connected -- ${models.length} model(s) available.`
+        : "Connected, but no models are pulled yet (try `ollama pull llama3.2`).";
+  } catch (err) {
+    ollamaStatus.className = "trace-note err";
+    ollamaStatus.textContent =
+      `Couldn't reach Ollama at ${endpoint}: ${err.message}. ` +
+      `Make sure \`ollama serve\` is running and allows requests from this page (see web/README.md).`;
+  }
+});
+
+const aiChats = {
+  encode: { context: "", history: [] },
+  decode: { context: "", history: [] },
+};
+const aiLogEls = {
+  encode: document.getElementById("encode-ai-log"),
+  decode: document.getElementById("decode-ai-log"),
+};
+const aiErrorEls = {
+  encode: document.getElementById("encode-ai-error"),
+  decode: document.getElementById("decode-ai-error"),
+};
+
+/** Called whenever a fresh encode/decode result lands -- the old
+ * conversation's context (segments, mask scores, etc.) is now stale. */
+function resetAiChat(tab, context) {
+  aiChats[tab] = { context, history: [] };
+  aiLogEls[tab].innerHTML = "";
+  hideError(aiErrorEls[tab]);
+}
+
+function appendAiBubble(tab, role, text) {
+  const div = document.createElement("div");
+  div.className = `ai-msg ${role}`;
+  div.textContent = text;
+  aiLogEls[tab].appendChild(div);
+  aiLogEls[tab].scrollTop = aiLogEls[tab].scrollHeight;
+  return div;
+}
+
+async function askOllama(endpoint, model, context, history, question) {
+  const messages = [{ role: "system", content: context }, ...history, { role: "user", content: question }];
+  const res = await fetch(`${endpoint}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model, messages, stream: false }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Ollama returned HTTP ${res.status}${body ? `: ${body}` : ""}`);
+  }
+  const data = await res.json();
+  if (!data.message || typeof data.message.content !== "string") {
+    throw new Error("Unexpected response shape from Ollama -- is the endpoint really an Ollama server?");
+  }
+  return data.message.content;
+}
+
+async function sendAiMessage(tab) {
+  const { input, send } = aiInputEls[tab];
+  const question = input.value.trim();
+  if (!question) return;
+  const { endpoint, model } = getAiSettings();
+
+  hideError(aiErrorEls[tab]);
+  input.value = "";
+  input.disabled = true;
+  send.disabled = true;
+  appendAiBubble(tab, "user", question);
+  const pending = appendAiBubble(tab, "assistant pending", "Thinking…");
+
+  try {
+    const chat = aiChats[tab];
+    const reply = await askOllama(endpoint, model, chat.context, chat.history, question);
+    pending.remove();
+    appendAiBubble(tab, "assistant", reply);
+    chat.history.push({ role: "user", content: question }, { role: "assistant", content: reply });
+  } catch (err) {
+    pending.remove();
+    showError(
+      aiErrorEls[tab],
+      `${err.message || err} -- check Ollama is running at ${endpoint} and the model "${model}" is pulled.`,
+    );
+  } finally {
+    input.disabled = false;
+    send.disabled = false;
+    input.focus();
+  }
+}
+
+for (const tab of ["encode", "decode"]) {
+  const { input, send } = aiInputEls[tab];
+  send.addEventListener("click", () => sendAiMessage(tab));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendAiMessage(tab);
+  });
+}
+
+/** Plain-text summary of an encode result for the AI Assistant's system
+ * prompt -- mirrors what the trace panel itself shows. */
+function buildEncodeContext(text, result) {
+  const segs = result.segments
+    .map((s) => `- ${s.mode}: "${segmentText(text, s.start, s.end)}" (${s.bitCost} bits)`)
+    .join("\n");
+  const scores = Array.from(result.maskScores)
+    .map((s, i) => `mask ${i}: ${s}${i === result.mask ? " (chosen)" : ""}`)
+    .join(", ");
+  return (
+    `You are helping explain a QR code encode result from a from-scratch Rust implementation of ISO/IEC 18004. ` +
+    `Answer questions about this specific result using the data below; be concise.\n\n` +
+    `Input text: "${text}"\n` +
+    `Error correction level: ${encodeLevel.value}\n` +
+    `Version: ${result.version} (${result.size}x${result.size} modules)\n` +
+    `Chosen mask: ${result.mask}\n` +
+    `Segments:\n${segs}\n` +
+    `Data bits used: ${result.usedDataBits} of ${result.capacityBits} capacity\n` +
+    `EC blocks: ${result.numEcBlocks}, each with ${result.ecCodewordsPerBlock} EC codewords\n` +
+    `Mask penalty scores (lower is better): ${scores}`
+  );
+}
+
 function renderEncodeTrace(text, result) {
   const usedPct = Math.min(100, (result.usedDataBits / result.capacityBits) * 100);
   const blockLens = Array.from(result.dataCodewordsPerBlock);
@@ -126,11 +310,13 @@ function renderEncodeTrace(text, result) {
     `the winner here scores ${savedPct}% lower than the worst candidate.</p>` +
     renderMaskScores(scores, result.mask);
   encodeTrace.hidden = false;
+  resetAiChat("encode", buildEncodeContext(text, result));
 }
 
 function hideEncodeTrace() {
   encodeTrace.hidden = true;
   encodeTraceBody.innerHTML = "";
+  resetAiChat("encode", "");
 }
 
 let currentSvg = null;
@@ -275,6 +461,38 @@ function renderFinderCanvas(result) {
   return canvas;
 }
 
+/** `FinderPatternJs` exposes x/y/moduleSize via prototype getters, not own
+ * enumerable properties, so `JSON.stringify` on it produces "{}" -- format
+ * manually instead. */
+function finderStr(f) {
+  return `${f.x.toFixed(1)}, ${f.y.toFixed(1)}, ${f.moduleSize.toFixed(1)}`;
+}
+
+/** Plain-text summary of a decode result for the AI Assistant's system
+ * prompt -- mirrors what the trace panel itself shows. */
+function buildDecodeContext(result) {
+  const segs = result.segments
+    .map((s) => `- ${s.mode}: "${segmentText(result.text, s.start, s.end)}" (${s.bitCost} bits)`)
+    .join("\n");
+  const blocks = Array.from(result.ecBlocks)
+    .map((b, i) => `block #${i + 1}: ${b.dataLen} data + ${b.ecLen} EC codewords, ${b.errorsCorrected} error(s) corrected`)
+    .join("\n");
+  return (
+    `You are helping explain a QR code decode result from a from-scratch Rust implementation of ISO/IEC 18004 ` +
+    `that decoded a real (or rendered) image, not just an idealized grid. Answer questions about this specific ` +
+    `result using the data below; be concise.\n\n` +
+    `Decoded text: "${result.text}"\n` +
+    `Version: ${result.version}, level ${result.level}, mask ${result.mask}\n` +
+    `Format info read from redundant copy ${result.formatInfoCopy} of 2\n` +
+    `Estimated version from finder-pattern spacing: ${result.estimatedVersion}\n` +
+    `Finder patterns (image pixel coords x, y, moduleSize): ` +
+    `top-left (${finderStr(result.finderTopLeft)}), top-right (${finderStr(result.finderTopRight)}), ` +
+    `bottom-left (${finderStr(result.finderBottomLeft)})\n` +
+    `Error-correction blocks:\n${blocks}\n` +
+    `Segments:\n${segs}`
+  );
+}
+
 function renderDecodeTrace(result) {
   decodeTraceBody.innerHTML = "";
 
@@ -315,6 +533,7 @@ function renderDecodeTrace(result) {
   decodeTraceBody.appendChild(rest);
 
   decodeTrace.hidden = false;
+  resetAiChat("decode", buildDecodeContext(result));
 }
 
 function renderEcBlockTable(blocks) {
@@ -336,6 +555,7 @@ function renderEcBlockTable(blocks) {
 function hideDecodeTrace() {
   decodeTrace.hidden = true;
   decodeTraceBody.innerHTML = "";
+  resetAiChat("decode", "");
 }
 
 function showDecodeResult(result) {
